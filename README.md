@@ -1,1 +1,1 @@
-# gh-pr-todo-action
+# gh-pr-todo Action
