@@ -1,0 +1,73 @@
+name: gh-pr-todo
+description: Run gh-pr-todo against pull requests from a GitHub Actions workflow.
+author: Suree33
+
+inputs:
+  github-token:
+    description: GitHub token used by the GitHub CLI.
+    required: false
+    default: ""
+  version:
+    description: gh-pr-todo release tag or commit ref to install with gh extension install --pin. Leave empty for latest.
+    required: false
+    default: ""
+  repository:
+    description: Repository to scan in OWNER/REPO format. Defaults to the workflow repository.
+    required: false
+    default: ""
+  group-by:
+    description: Optional grouping passed to gh-pr-todo --group-by.
+    required: false
+    default: ""
+  name-only:
+    description: Output matching names only.
+    required: false
+    default: "false"
+  count:
+    description: Output only the number of matching TODOs.
+    required: false
+    default: "false"
+  severity:
+    description: Optional severity filter passed to gh-pr-todo --severity.
+    required: false
+    default: ""
+  ignore:
+    description: Optional ignore pattern passed to gh-pr-todo --ignore.
+    required: false
+    default: ""
+  no-ci-fail:
+    description: Pass --no-ci-fail so detected TODOs do not fail the workflow.
+    required: false
+    default: "false"
+  extra-args:
+    description: Additional whitespace-separated arguments to pass to gh-pr-todo.
+    required: false
+    default: ""
+
+outputs:
+  todo-count:
+    description: Number of TODOs reported by gh-pr-todo when available.
+    value: ${{ steps.run.outputs.todo-count }}
+  exit-code:
+    description: Exit code returned by the primary gh-pr-todo invocation.
+    value: ${{ steps.run.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    - name: Run gh-pr-todo
+      id: run
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token || github.token }}
+        GITHUB_TOKEN: ${{ inputs.github-token || github.token }}
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_REPOSITORY: ${{ inputs.repository || github.repository }}
+        INPUT_GROUP_BY: ${{ inputs.group-by }}
+        INPUT_NAME_ONLY: ${{ inputs.name-only }}
+        INPUT_COUNT: ${{ inputs.count }}
+        INPUT_SEVERITY: ${{ inputs.severity }}
+        INPUT_IGNORE: ${{ inputs.ignore }}
+        INPUT_NO_CI_FAIL: ${{ inputs.no-ci-fail }}
+        INPUT_EXTRA_ARGS: ${{ inputs.extra-args }}
+      run: bash "${GITHUB_ACTION_PATH}/scripts/run.sh"
