@@ -8,9 +8,13 @@ inputs:
     required: false
     default: ""
   version:
-    description: gh-pr-todo release tag or commit ref to install with gh extension install --pin. Leave empty for latest.
+    description: gh-pr-todo release tag to download (e.g. v1.1.0). Leave empty for latest.
     required: false
     default: ""
+  cache:
+    description: Cache the gh-pr-todo binary with actions/cache. Recommended to pin a version for effective caching.
+    required: false
+    default: "true"
   repository:
     description: Repository to scan in OWNER/REPO format. Defaults to the workflow repository.
     required: false
@@ -55,6 +59,14 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Restore gh-pr-todo binary from cache
+      id: cache
+      if: inputs.cache == 'true'
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/gh-pr-todo
+        key: gh-pr-todo-${{ inputs.version || 'latest' }}-${{ runner.os }}-${{ runner.arch }}
+
     - name: Run gh-pr-todo
       id: run
       shell: bash
@@ -62,6 +74,9 @@ runs:
         GH_TOKEN: ${{ inputs.github-token || github.token }}
         GITHUB_TOKEN: ${{ inputs.github-token || github.token }}
         INPUT_VERSION: ${{ inputs.version }}
+        INPUT_CACHE: ${{ inputs.cache }}
+        CACHE_HIT: ${{ steps.cache.outputs.cache-hit || 'false' }}
+        CACHE_PATH: ${{ runner.temp }}/gh-pr-todo
         INPUT_REPOSITORY: ${{ inputs.repository || github.repository }}
         INPUT_GROUP_BY: ${{ inputs.group-by }}
         INPUT_NAME_ONLY: ${{ inputs.name-only }}
