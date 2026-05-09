@@ -4,7 +4,7 @@ Run [`gh-pr-todo`](https://github.com/Suree33/gh-pr-todo) in GitHub Actions.
 
 This composite action downloads the `gh-pr-todo` binary from GitHub Releases,
 runs `gh-pr-todo pr`, and exposes the resulting TODO count and command exit
-code as outputs. The binary is cached by default with `actions/cache@v4` to
+code as outputs. The binary is cached by default with `actions/cache@v5` to
 avoid re-downloading on every run.
 
 ## Usage
@@ -84,7 +84,7 @@ Force a fresh download every run (e.g. when tracking `latest`).
 
 - **`github-token`** — GitHub token used by the GitHub CLI. Defaults to `${{ github.token }}`.
 - **`version`** — `gh-pr-todo` release tag to download (e.g. `v1.1.0`). Leave empty for latest. Caching is most effective when pinned.
-- **`cache`** — Cache the binary with `actions/cache@v4`. Recommended to pin a version for optimal cache hits. Default: `true`.
+- **`cache`** — Cache the binary with `actions/cache@v5`. Recommended to pin a version for optimal cache hits. Default: `true`.
 - **`repository`** — Repository to scan in `OWNER/REPO` format. Defaults to the workflow repository.
 - **`group-by`** — Optional grouping passed to `--group-by`.
 - **`name-only`** — Pass `--name-only`. Default: `false`.

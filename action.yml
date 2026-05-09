@@ -62,7 +62,7 @@ runs:
     - name: Restore gh-pr-todo binary from cache
       id: cache
       if: inputs.cache == 'true'
-      uses: actions/cache@v4
+      uses: actions/cache@v5
       with:
         path: ${{ runner.temp }}/gh-pr-todo
         key: gh-pr-todo-${{ inputs.version || 'latest' }}-${{ runner.os }}-${{ runner.arch }}
