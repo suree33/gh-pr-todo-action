@@ -3,112 +3,143 @@ set -Eeuo pipefail
 
 REPO="Suree33/gh-pr-todo"
 RELEASES_URL="https://github.com/${REPO}/releases/download"
-API_URL="https://api.github.com/repos/${REPO}/releases/latest"
+temporary_paths=()
 
-# ── helpers ──────────────────────────────────────────────────────────
+# Invoked by the EXIT trap below.
+# shellcheck disable=SC2329
+cleanup() {
+  local path
+  for path in "${temporary_paths[@]}"; do
+    rm -rf "$path"
+  done
+}
+trap cleanup EXIT
+
+fail() {
+  printf 'Error: %s\n' "$*" >&2
+  exit 1
+}
 
 is_true() {
   case "${1,,}" in
     true | 1 | yes | y | on) return 0 ;;
-    *)                       return 1 ;;
+    *) return 1 ;;
   esac
 }
 
-detect_platform() {
-  local os arch
+sha256_file() {
+  local path="$1"
 
-  case "$(uname -s)" in
-    Linux)  os=linux ;;
-    Darwin) os=darwin ;;
-    *)      echo "Unsupported OS: $(uname -s)" >&2; exit 1 ;;
-  esac
-
-  case "$(uname -m)" in
-    x86_64 | amd64)  arch=amd64 ;;
-    aarch64 | arm64) arch=arm64 ;;
-    arm*)            arch=arm   ;;
-    i386 | i686)     arch=386   ;;
-    *)               echo "Unsupported arch: $(uname -m)" >&2; exit 1 ;;
-  esac
-
-  echo "${os}-${arch}"
-}
-
-resolve_version() {
-  if [[ -n "${INPUT_VERSION:-}" ]]; then
-    echo "$INPUT_VERSION"
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$path" | cut -d' ' -f1
+    return
+  fi
+  if command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$path" | cut -d' ' -f1
     return
   fi
 
-  # Fetch latest tag from GitHub API
-  local tag
-  tag="$(curl -sSLf "${API_URL}" 2>/dev/null | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p')"
-  if [[ -z "$tag" ]]; then
-    echo "Failed to fetch latest version from GitHub API" >&2
-    exit 1
+  fail "sha256sum or shasum is required"
+}
+
+verify_binary() {
+  local path="$1"
+  local expected="${EXPECTED_DIGEST#sha256:}"
+  local actual
+
+  actual="$(sha256_file "$path")"
+  if [[ "${actual,,}" != "${expected,,}" ]]; then
+    printf 'SHA-256 mismatch for %s\nExpected: %s\nActual:   %s\n' "$path" "$expected" "$actual" >&2
+    return 1
   fi
-  echo "$tag"
 }
 
 download_binary() {
-  local version="$1"
-  local platform="$2"
-  local dest="$3"
+  local dest="$1"
+  local download_path="${dest}.download.$$"
+  local url="${RELEASES_URL}/${RESOLVED_VERSION}/${RESOLVED_ASSET}"
 
-  local asset="${platform}"
-  # Windows assets have .exe suffix
-  if [[ "$platform" == windows-* ]]; then
-    asset="${asset}.exe"
-  fi
-
-  local url="${RELEASES_URL}/${version}/${asset}"
-
-  echo "Downloading gh-pr-todo ${version} (${platform})..." >&2
-  curl -sSLf -o "$dest" "$url" || {
-    echo "Failed to download ${url}" >&2
-    exit 1
-  }
-  chmod +x "$dest"
+  temporary_paths+=("$download_path")
+  printf 'Downloading gh-pr-todo %s (%s)...\n' "$RESOLVED_VERSION" "$RESOLVED_PLATFORM" >&2
+  curl --proto '=https' --tlsv1.2 --silent --show-error --location --fail --output "$download_path" "$url" || fail "failed to download ${url}"
+  verify_binary "$download_path" || fail "downloaded binary failed integrity verification"
+  chmod +x "$download_path"
+  mv "$download_path" "$dest"
 }
 
-# ── argument building (unchanged) ──────────────────────────────────
+prepare_binary() {
+  local binary_name=gh-pr-todo
+  local cache_path
+
+  if [[ "$RESOLVED_PLATFORM" == windows-* ]]; then
+    binary_name=gh-pr-todo.exe
+  fi
+
+  if is_true "${INPUT_CACHE:-true}"; then
+    cache_path="${CACHE_PATH:-${RUNNER_TEMP:-/tmp}/gh-pr-todo/${RESOLVED_VERSION}/${RESOLVED_PLATFORM}}"
+    mkdir -p "$cache_path"
+    binary="${cache_path}/${binary_name}"
+
+    if [[ -f "$binary" ]]; then
+      if verify_binary "$binary"; then
+        chmod +x "$binary"
+        printf 'Using verified cached gh-pr-todo %s (%s)\n' "$RESOLVED_VERSION" "$RESOLVED_PLATFORM" >&2
+        return
+      fi
+      printf 'Discarding cached binary with an invalid digest\n' >&2
+      rm -f "$binary"
+    fi
+
+    download_binary "$binary"
+    return
+  fi
+
+  cache_path="$(mktemp -d)"
+  temporary_paths+=("$cache_path")
+  binary="${cache_path}/${binary_name}"
+  download_binary "$binary"
+}
+
+append_target_args() {
+  if [[ -n "${INPUT_REPOSITORY:-}" ]]; then
+    args+=(--repo "$INPUT_REPOSITORY")
+  fi
+  if [[ -n "${INPUT_GROUP_BY:-}" ]]; then
+    args+=(--group-by "$INPUT_GROUP_BY")
+  fi
+}
+
+append_filter_args() {
+  if [[ -n "${INPUT_SEVERITY:-}" ]]; then
+    args+=(--severity "$INPUT_SEVERITY")
+  fi
+  if [[ -n "${INPUT_IGNORE:-}" ]]; then
+    args+=(--ignore "$INPUT_IGNORE")
+  fi
+}
 
 append_extra_args() {
   local extra_args_string="${INPUT_EXTRA_ARGS:-}"
   local -a extra_args=()
 
   if [[ -n "$extra_args_string" ]]; then
-    read -r -a extra_args <<< "$extra_args_string"
+    read -r -a extra_args <<<"$extra_args_string"
     args+=("${extra_args[@]}")
   fi
 }
 
 build_args() {
-  args=(pr)
-
-  if [[ -n "${INPUT_REPOSITORY:-}" ]]; then
-    args+=(--repo "$INPUT_REPOSITORY")
-  fi
-
-  if [[ -n "${INPUT_GROUP_BY:-}" ]]; then
-    args+=(--group-by "$INPUT_GROUP_BY")
-  fi
+  args=("$INPUT_PR_NUMBER")
+  append_target_args
 
   if is_true "${INPUT_NAME_ONLY:-false}"; then
     args+=(--name-only)
   fi
-
   if is_true "${INPUT_COUNT:-false}"; then
     args+=(--count)
   fi
 
-  if [[ -n "${INPUT_SEVERITY:-}" ]]; then
-    args+=(--severity "$INPUT_SEVERITY")
-  fi
-
-  if [[ -n "${INPUT_IGNORE:-}" ]]; then
-    args+=(--ignore "$INPUT_IGNORE")
-  fi
+  append_filter_args
 
   if is_true "${INPUT_NO_CI_FAIL:-false}"; then
     args+=(--no-ci-fail)
@@ -118,24 +149,9 @@ build_args() {
 }
 
 build_count_args() {
-  args=(pr)
-
-  if [[ -n "${INPUT_REPOSITORY:-}" ]]; then
-    args+=(--repo "$INPUT_REPOSITORY")
-  fi
-
-  if [[ -n "${INPUT_GROUP_BY:-}" ]]; then
-    args+=(--group-by "$INPUT_GROUP_BY")
-  fi
-
-  if [[ -n "${INPUT_SEVERITY:-}" ]]; then
-    args+=(--severity "$INPUT_SEVERITY")
-  fi
-
-  if [[ -n "${INPUT_IGNORE:-}" ]]; then
-    args+=(--ignore "$INPUT_IGNORE")
-  fi
-
+  args=("$INPUT_PR_NUMBER")
+  append_target_args
+  append_filter_args
   args+=(--count --no-ci-fail)
   append_extra_args
 }
@@ -160,54 +176,39 @@ write_outputs() {
   {
     printf 'todo-count=%s\n' "$todo_count"
     printf 'exit-code=%s\n' "$exit_code"
-  } >> "$GITHUB_OUTPUT"
+  } >>"$GITHUB_OUTPUT"
 }
 
-# ── main ────────────────────────────────────────────────────────────
-
 if [[ -z "${GITHUB_OUTPUT:-}" ]]; then
-  GITHUB_OUTPUT="$(mktemp)"
+  fail "GITHUB_OUTPUT is not set"
+fi
+if [[ -z "${INPUT_PR_NUMBER:-}" ]]; then
+  fail "PR number, URL, or branch is required"
+fi
+if [[ -z "${RESOLVED_VERSION:-}" || -z "${RESOLVED_PLATFORM:-}" || -z "${RESOLVED_ASSET:-}" ]]; then
+  fail "release metadata is incomplete; run scripts/resolve.sh first"
+fi
+if [[ ! "${EXPECTED_DIGEST:-}" =~ ^sha256:[0-9a-fA-F]{64}$ ]]; then
+  fail "EXPECTED_DIGEST must be a SHA-256 digest"
 fi
 
-version="$(resolve_version)"
-platform="$(detect_platform)"
+prepare_binary
 
-# Determine binary path
-if is_true "${INPUT_CACHE:-true}"; then
-  cache_path="${CACHE_PATH:-${RUNNER_TEMP:-/tmp}/gh-pr-todo}"
-  mkdir -p "$cache_path"
-  binary="${cache_path}/gh-pr-todo"
-
-  if [[ -x "$binary" ]]; then
-    echo "Using cached gh-pr-todo ${version} (${platform})" >&2
-  else
-    download_binary "$version" "$platform" "$binary"
-  fi
-else
-  binary="$(mktemp)"
-  trap 'rm -f "$binary"' EXIT
-  download_binary "$version" "$platform" "$binary"
-fi
-
-# Run
 output_file="$(mktemp)"
 count_output_file="$(mktemp)"
-trap 'rm -f "$output_file" "$count_output_file"' EXIT
+temporary_paths+=("$output_file" "$count_output_file")
 
 build_args
-
 set +e
 "$binary" "${args[@]}" 2>&1 | tee "$output_file"
 exit_code="${PIPESTATUS[0]}"
 set -e
 
 todo_count="$(extract_count "$output_file")"
-
 if [[ -z "$todo_count" ]]; then
   build_count_args
-
   set +e
-  "$binary" "${args[@]}" > "$count_output_file" 2>&1
+  "$binary" "${args[@]}" >"$count_output_file" 2>&1
   count_exit_code="$?"
   set -e
 

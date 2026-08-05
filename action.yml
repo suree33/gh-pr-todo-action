@@ -1,18 +1,27 @@
 name: gh-pr-todo
-description: Run gh-pr-todo against pull requests from a GitHub Actions workflow.
-author: Suree33
+
+description: Find TODO-style comments added by a pull request.
+author: Daiki Sato
+
+branding:
+  icon: check-square
+  color: green
 
 inputs:
   github-token:
     description: GitHub token used by the GitHub CLI.
     required: false
     default: ""
+  pr-number:
+    description: Pull request number, URL, or branch. Defaults to the pull_request event number.
+    required: false
+    default: ""
   version:
-    description: gh-pr-todo release tag to download (e.g. v1.1.0). Leave empty for latest.
+    description: gh-pr-todo release tag to download, such as v1.1.7. Leave empty for latest.
     required: false
     default: ""
   cache:
-    description: Cache the gh-pr-todo binary with actions/cache. Recommended to pin a version for effective caching.
+    description: Cache the verified gh-pr-todo binary by resolved version and platform.
     required: false
     default: "true"
   repository:
@@ -20,11 +29,11 @@ inputs:
     required: false
     default: ""
   group-by:
-    description: Optional grouping passed to gh-pr-todo --group-by.
+    description: Group results by file or type.
     required: false
     default: ""
   name-only:
-    description: Output matching names only.
+    description: Output matching file names only.
     required: false
     default: "false"
   count:
@@ -32,15 +41,15 @@ inputs:
     required: false
     default: "false"
   severity:
-    description: Optional severity filter passed to gh-pr-todo --severity.
+    description: Severity assignment such as error=FIXME,BUG.
     required: false
     default: ""
   ignore:
-    description: Optional ignore pattern passed to gh-pr-todo --ignore.
+    description: Comma-separated TODO marker types to ignore, such as NOTE,HACK.
     required: false
     default: ""
   no-ci-fail:
-    description: Pass --no-ci-fail so detected TODOs do not fail the workflow.
+    description: Do not fail the workflow when error-level TODOs are detected.
     required: false
     default: "false"
   extra-args:
@@ -55,17 +64,27 @@ outputs:
   exit-code:
     description: Exit code returned by the primary gh-pr-todo invocation.
     value: ${{ steps.run.outputs.exit-code }}
+  version:
+    description: Resolved gh-pr-todo release version.
+    value: ${{ steps.resolve.outputs.version }}
 
 runs:
   using: composite
   steps:
+    - name: Resolve release
+      id: resolve
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token || github.token }}
+        INPUT_VERSION: ${{ inputs.version }}
+      run: bash "${GITHUB_ACTION_PATH}/scripts/resolve.sh"
+
     - name: Restore gh-pr-todo binary from cache
-      id: cache
       if: inputs.cache == 'true'
       uses: actions/cache@v5
       with:
-        path: ${{ runner.temp }}/gh-pr-todo
-        key: gh-pr-todo-${{ inputs.version || 'latest' }}-${{ runner.os }}-${{ runner.arch }}
+        path: ${{ runner.temp }}/gh-pr-todo/${{ steps.resolve.outputs.version }}/${{ steps.resolve.outputs.platform }}
+        key: gh-pr-todo-${{ steps.resolve.outputs.version }}-${{ steps.resolve.outputs.platform }}
 
     - name: Run gh-pr-todo
       id: run
@@ -73,10 +92,8 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.github-token || github.token }}
         GITHUB_TOKEN: ${{ inputs.github-token || github.token }}
-        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_PR_NUMBER: ${{ inputs.pr-number || github.event.pull_request.number }}
         INPUT_CACHE: ${{ inputs.cache }}
-        CACHE_HIT: ${{ steps.cache.outputs.cache-hit || 'false' }}
-        CACHE_PATH: ${{ runner.temp }}/gh-pr-todo
         INPUT_REPOSITORY: ${{ inputs.repository || github.repository }}
         INPUT_GROUP_BY: ${{ inputs.group-by }}
         INPUT_NAME_ONLY: ${{ inputs.name-only }}
@@ -85,4 +102,9 @@ runs:
         INPUT_IGNORE: ${{ inputs.ignore }}
         INPUT_NO_CI_FAIL: ${{ inputs.no-ci-fail }}
         INPUT_EXTRA_ARGS: ${{ inputs.extra-args }}
+        RESOLVED_VERSION: ${{ steps.resolve.outputs.version }}
+        RESOLVED_PLATFORM: ${{ steps.resolve.outputs.platform }}
+        RESOLVED_ASSET: ${{ steps.resolve.outputs.asset }}
+        EXPECTED_DIGEST: ${{ steps.resolve.outputs.digest }}
+        CACHE_PATH: ${{ runner.temp }}/gh-pr-todo/${{ steps.resolve.outputs.version }}/${{ steps.resolve.outputs.platform }}
       run: bash "${GITHUB_ACTION_PATH}/scripts/run.sh"
