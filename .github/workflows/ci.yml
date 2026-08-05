@@ -70,12 +70,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # Stable merged PR owned by this project; it exercises the explicit
+      # cross-repository target without depending on a mutable open PR.
       - name: Run action against a pull request
         id: todo
         uses: ./
         with:
           repository: Suree33/gh-pr-todo
-          pr-number: "148"
+          pr-number: "147"
           version: v1.1.7
           count: "true"
           no-ci-fail: "true"

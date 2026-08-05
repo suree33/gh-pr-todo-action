@@ -43,7 +43,7 @@ Provide a PR number, URL, or branch when the event does not contain a pull reque
   uses: Suree33/gh-pr-todo-action@v1
   with:
     repository: Suree33/gh-pr-todo
-    pr-number: "148"
+    pr-number: "147"
     version: v1.1.7
 ```
 
@@ -119,13 +119,15 @@ The resolved release tag is included in the cache key, so a newly published rele
 
 Every downloaded or restored binary is checked against the SHA-256 digest returned by the GitHub Releases API. A cached binary with the wrong digest is discarded and downloaded again. Execution fails if the release has no valid digest or verification fails.
 
-Supported GitHub-hosted runners:
+Tested GitHub-hosted runners:
 
-- Linux: `amd64`, `arm64`, `arm`, `386`
-- macOS: `amd64`, `arm64`
-- Windows through Git Bash: `amd64`, `arm64`, `386`
+- `ubuntu-latest`
+- `macos-latest`
+- `windows-latest`
 
-The runner must provide Bash, GitHub CLI, curl, and either `sha256sum` or `shasum`. These are available on GitHub-hosted runners.
+Matching release assets are also supported on self-hosted Linux (`amd64`, `arm64`, `arm`, `386`), macOS (`amd64`, `arm64`), and Windows (`amd64`, `arm64`, `386`) runners.
+
+The runner must provide Bash, GitHub CLI, curl, and either `sha256sum` or `shasum`. These are available on the tested GitHub-hosted runners.
 
 ## License
 
