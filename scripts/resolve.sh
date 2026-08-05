@@ -68,7 +68,7 @@ fi
   printf 'version=%s\n' "$version"
   printf 'platform=%s\n' "$platform"
   printf 'asset=%s\n' "$resolved_asset"
-  printf 'digest=%s\n' "${digest,,}"
+  printf 'digest=%s\n' "$(printf '%s' "$digest" | tr '[:upper:]' '[:lower:]')"
 } >>"$GITHUB_OUTPUT"
 
 printf 'Resolved gh-pr-todo %s (%s)\n' "$version" "$platform" >&2

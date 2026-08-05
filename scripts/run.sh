@@ -6,7 +6,7 @@ RELEASES_URL="https://github.com/${REPO}/releases/download"
 temporary_paths=()
 
 # Invoked by the EXIT trap below.
-# shellcheck disable=SC2329
+# shellcheck disable=SC2317,SC2329
 cleanup() {
   local path
   for path in "${temporary_paths[@]}"; do
@@ -21,25 +21,30 @@ fail() {
 }
 
 is_true() {
-  case "${1,,}" in
-    true | 1 | yes | y | on) return 0 ;;
+  case "$1" in
+    true | TRUE | True | 1 | yes | YES | Yes | y | Y | on | ON | On) return 0 ;;
     *) return 1 ;;
   esac
 }
 
 sha256_file() {
   local path="$1"
+  local hash_output
 
   if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$path" | cut -d' ' -f1
-    return
+    hash_output="$(sha256sum "$path")"
+  elif command -v shasum >/dev/null 2>&1; then
+    hash_output="$(shasum -a 256 "$path")"
+  else
+    fail "sha256sum or shasum is required"
   fi
-  if command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 "$path" | cut -d' ' -f1
+
+  if [[ "$hash_output" =~ ([0-9a-fA-F]{64}) ]]; then
+    printf '%s\n' "${BASH_REMATCH[1]}"
     return
   fi
 
-  fail "sha256sum or shasum is required"
+  fail "could not parse SHA-256 output"
 }
 
 verify_binary() {
@@ -48,7 +53,7 @@ verify_binary() {
   local actual
 
   actual="$(sha256_file "$path")"
-  if [[ "${actual,,}" != "${expected,,}" ]]; then
+  if [[ "$actual" != "$expected" ]]; then
     printf 'SHA-256 mismatch for %s\nExpected: %s\nActual:   %s\n' "$path" "$expected" "$actual" >&2
     return 1
   fi
