@@ -3,6 +3,7 @@ set -Eeuo pipefail
 
 REPO="Suree33/gh-pr-todo"
 RELEASES_URL="https://github.com/${REPO}/releases/download"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 temporary_paths=()
 
 # Invoked by the EXIT trap below.
@@ -25,6 +26,31 @@ is_true() {
     true | TRUE | True | 1 | yes | YES | Yes | y | Y | on | ON | On) return 0 ;;
     *) return 1 ;;
   esac
+}
+
+parse_go_bool() {
+  case "$1" in
+    1 | t | T | TRUE | true | True) printf 'true\n' ;;
+    0 | f | F | FALSE | false | False) printf 'false\n' ;;
+    *) return 1 ;;
+  esac
+}
+
+supports_json_output() {
+  local version="$1"
+  local major minor
+
+  if [[ ! "$version" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+    return 1
+  fi
+
+  major=$((10#${BASH_REMATCH[1]}))
+  minor=$((10#${BASH_REMATCH[2]}))
+  ((major > 1 || (major == 1 && minor >= 2)))
+}
+
+json_renderer_available() {
+  command -v perl >/dev/null 2>&1 && perl -MJSON::PP -e1 >/dev/null 2>&1
 }
 
 sha256_file() {
@@ -133,6 +159,109 @@ append_extra_args() {
   fi
 }
 
+set_bool_output_flag() {
+  local flag="$1"
+  local value="$2"
+  local parsed
+
+  if ! parsed="$(parse_go_bool "$value")"; then
+    return 1
+  fi
+
+  case "$flag" in
+    name-only) want_name_only="$parsed" ;;
+    count) want_count="$parsed" ;;
+    json) want_json="$parsed" ;;
+  esac
+}
+
+append_extra_args_for_json_scan() {
+  local extra_args_string="${INPUT_EXTRA_ARGS:-}"
+  local -a extra_args=()
+  local token value
+  local after_double_dash=false
+
+  if [[ -z "$extra_args_string" ]]; then
+    return
+  fi
+
+  read -r -a extra_args <<<"$extra_args_string"
+  for token in "${extra_args[@]}"; do
+    if [[ "$after_double_dash" == true ]]; then
+      args+=("$token")
+      continue
+    fi
+
+    case "$token" in
+      --)
+        after_double_dash=true
+        args+=("$token")
+        ;;
+      --name-only)
+        want_name_only=true
+        ;;
+      --name-only=*)
+        value="${token#*=}"
+        if ! set_bool_output_flag name-only "$value"; then
+          args+=("$token")
+        fi
+        ;;
+      --count | -c)
+        want_count=true
+        ;;
+      --count=*)
+        value="${token#*=}"
+        if ! set_bool_output_flag count "$value"; then
+          args+=("$token")
+        fi
+        ;;
+      -c=*)
+        value="${token#*=}"
+        if ! set_bool_output_flag count "$value"; then
+          args+=("$token")
+        fi
+        ;;
+      --json)
+        want_json=true
+        ;;
+      --json=*)
+        value="${token#*=}"
+        if ! set_bool_output_flag json "$value"; then
+          args+=("$token")
+        fi
+        ;;
+      *)
+        args+=("$token")
+        ;;
+    esac
+  done
+}
+
+initialize_output_mode() {
+  want_name_only=false
+  want_count=false
+  want_json=false
+
+  if is_true "${INPUT_NAME_ONLY:-false}"; then
+    want_name_only=true
+  fi
+  if is_true "${INPUT_COUNT:-false}"; then
+    want_count=true
+  fi
+}
+
+select_output_mode() {
+  if [[ "$want_name_only" == true ]]; then
+    output_mode=name-only
+  elif [[ "$want_count" == true ]]; then
+    output_mode=count
+  elif [[ "$want_json" == true ]]; then
+    output_mode=json
+  else
+    output_mode=default
+  fi
+}
+
 build_args() {
   args=("$INPUT_PR_NUMBER")
   append_target_args
@@ -151,6 +280,22 @@ build_args() {
   fi
 
   append_extra_args
+}
+
+build_json_scan_args() {
+  initialize_output_mode
+
+  args=("$INPUT_PR_NUMBER")
+  append_target_args
+  append_filter_args
+
+  if is_true "${INPUT_NO_CI_FAIL:-false}"; then
+    args+=(--no-ci-fail)
+  fi
+
+  append_extra_args_for_json_scan
+  args+=(--json)
+  select_output_mode
 }
 
 build_count_args() {
@@ -184,6 +329,64 @@ write_outputs() {
   } >>"$GITHUB_OUTPUT"
 }
 
+github_actions_enabled() {
+  case "${GITHUB_ACTIONS:-}" in
+    1 | t | T | TRUE | true | True) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+run_legacy_scan() {
+  build_args
+  set +e
+  "$binary" "${args[@]}" 2>&1 | tee "$output_file"
+  exit_code="${PIPESTATUS[0]}"
+  set -e
+
+  todo_count="$(extract_count "$output_file")"
+  if [[ -z "$todo_count" ]]; then
+    build_count_args
+    set +e
+    "$binary" "${args[@]}" >"$count_output_file" 2>&1
+    count_exit_code="$?"
+    set -e
+
+    if [[ "$count_exit_code" -eq 0 ]]; then
+      todo_count="$(extract_count "$count_output_file")"
+    fi
+  fi
+}
+
+run_json_scan() {
+  local renderer_error_file rendered_output_file renderer_count_file stderr_file
+  local github_actions=false
+
+  renderer_error_file="$(mktemp)"
+  rendered_output_file="$(mktemp)"
+  renderer_count_file="$(mktemp)"
+  stderr_file="$(mktemp)"
+  temporary_paths+=("$renderer_error_file" "$rendered_output_file" "$renderer_count_file" "$stderr_file")
+
+  build_json_scan_args
+  set +e
+  "$binary" "${args[@]}" >"$output_file" 2>"$stderr_file"
+  exit_code="$?"
+  set -e
+
+  if github_actions_enabled; then
+    github_actions=true
+  fi
+
+  if perl "$SCRIPT_DIR/render.pl" "$output_mode" "${INPUT_GROUP_BY:-}" "$github_actions" "$renderer_count_file" "$output_file" >"$rendered_output_file" 2>"$renderer_error_file"; then
+    cat "$stderr_file"
+    cat "$rendered_output_file"
+    todo_count="$(cat "$renderer_count_file")"
+  else
+    cat "$output_file"
+    cat "$stderr_file"
+  fi
+}
+
 if [[ -z "${GITHUB_OUTPUT:-}" ]]; then
   fail "GITHUB_OUTPUT is not set"
 fi
@@ -203,23 +406,18 @@ output_file="$(mktemp)"
 count_output_file="$(mktemp)"
 temporary_paths+=("$output_file" "$count_output_file")
 
-build_args
-set +e
-"$binary" "${args[@]}" 2>&1 | tee "$output_file"
-exit_code="${PIPESTATUS[0]}"
-set -e
+exit_code=0
+todo_count=""
+count_exit_code=0
+use_json_scan=false
+if supports_json_output "$RESOLVED_VERSION" && json_renderer_available; then
+  use_json_scan=true
+fi
 
-todo_count="$(extract_count "$output_file")"
-if [[ -z "$todo_count" ]]; then
-  build_count_args
-  set +e
-  "$binary" "${args[@]}" >"$count_output_file" 2>&1
-  count_exit_code="$?"
-  set -e
-
-  if [[ "$count_exit_code" -eq 0 ]]; then
-    todo_count="$(extract_count "$count_output_file")"
-  fi
+if [[ "$use_json_scan" == true ]]; then
+  run_json_scan
+else
+  run_legacy_scan
 fi
 
 write_outputs "$todo_count" "$exit_code"
