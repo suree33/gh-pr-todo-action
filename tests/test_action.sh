@@ -294,6 +294,24 @@ EOF
 assert_file_eq "$tmp_dir/expected-group-type" "$group_type_stdout" "group-by type output must stay compatible"
 
 reset_invocations
+uppercase_group_stdout="$tmp_dir/uppercase-group-stdout"
+GITHUB_ACTIONS=true INPUT_GROUP_BY=FILE run_action "$tmp_dir/uppercase-group-output" >"$uppercase_group_stdout" 2>"$tmp_dir/uppercase-group-stderr"
+assert_eq "1" "$(invocation_count)" "uppercase group-by mode must invoke the binary once"
+assert_file_eq "$tmp_dir/expected-group-file" "$uppercase_group_stdout" "uppercase group-by file output must use the accepted grouping"
+
+reset_invocations
+extra_group_stdout="$tmp_dir/extra-group-stdout"
+GITHUB_ACTIONS=true INPUT_EXTRA_ARGS='--group-by type' run_action "$tmp_dir/extra-group-output" >"$extra_group_stdout" 2>"$tmp_dir/extra-group-stderr"
+assert_eq "1" "$(invocation_count)" "extra-args group-by mode must invoke the binary once"
+assert_file_eq "$tmp_dir/expected-group-type" "$extra_group_stdout" "extra-args group-by output must use the accepted grouping"
+
+reset_invocations
+extra_group_equals_stdout="$tmp_dir/extra-group-equals-stdout"
+GITHUB_ACTIONS=true INPUT_EXTRA_ARGS='--group-by=type' run_action "$tmp_dir/extra-group-equals-output" >"$extra_group_equals_stdout" 2>"$tmp_dir/extra-group-equals-stderr"
+assert_eq "1" "$(invocation_count)" "extra-args group-by equals mode must invoke the binary once"
+assert_file_eq "$tmp_dir/expected-group-type" "$extra_group_equals_stdout" "extra-args group-by equals output must use the accepted grouping"
+
+reset_invocations
 terminator_stdout="$tmp_dir/terminator-stdout"
 GITHUB_ACTIONS=true INPUT_EXTRA_ARGS='--ignore XXX --' run_action "$tmp_dir/terminator-output" >"$terminator_stdout" 2>"$tmp_dir/terminator-stderr"
 assert_eq "1" "$(invocation_count)" "flag terminator mode must invoke the binary once"

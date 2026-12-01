@@ -36,6 +36,14 @@ parse_go_bool() {
   esac
 }
 
+canonical_group_by() {
+  case "$1" in
+    [fF][iI][lL][eE]) printf 'file\n' ;;
+    [tT][yY][pP][eE]) printf 'type\n' ;;
+    *) return 1 ;;
+  esac
+}
+
 supports_json_output() {
   local version="$1"
   local major minor
@@ -178,7 +186,7 @@ set_bool_output_flag() {
 append_extra_args_for_json_scan() {
   local extra_args_string="${INPUT_EXTRA_ARGS:-}"
   local -a extra_args=()
-  local token value
+  local index token value parsed_group_by
   local after_double_dash=false
 
   if [[ -z "$extra_args_string" ]]; then
@@ -186,7 +194,8 @@ append_extra_args_for_json_scan() {
   fi
 
   read -r -a extra_args <<<"$extra_args_string"
-  for token in "${extra_args[@]}"; do
+  for ((index = 0; index < ${#extra_args[@]}; index += 1)); do
+    token="${extra_args[index]}"
     if [[ "$after_double_dash" == true ]]; then
       args+=("$token")
       continue
@@ -200,6 +209,24 @@ append_extra_args_for_json_scan() {
         fi
         after_double_dash=true
         args+=("$token")
+        ;;
+      --group-by)
+        args+=("$token")
+        if ((index + 1 < ${#extra_args[@]})); then
+          ((index += 1))
+          value="${extra_args[index]}"
+          args+=("$value")
+          if parsed_group_by="$(canonical_group_by "$value")"; then
+            scan_group_by="$parsed_group_by"
+          fi
+        fi
+        ;;
+      --group-by=*)
+        args+=("$token")
+        value="${token#*=}"
+        if parsed_group_by="$(canonical_group_by "$value")"; then
+          scan_group_by="$parsed_group_by"
+        fi
         ;;
       --name-only)
         want_name_only=true
@@ -242,10 +269,16 @@ append_extra_args_for_json_scan() {
 }
 
 initialize_output_mode() {
+  local parsed_group_by
+
   want_name_only=false
   want_count=false
   want_json=false
+  scan_group_by=""
 
+  if parsed_group_by="$(canonical_group_by "${INPUT_GROUP_BY:-}")"; then
+    scan_group_by="$parsed_group_by"
+  fi
   if is_true "${INPUT_NAME_ONLY:-false}"; then
     want_name_only=true
   fi
@@ -384,7 +417,7 @@ run_json_scan() {
     github_actions=true
   fi
 
-  if perl "$SCRIPT_DIR/render.pl" "$output_mode" "${INPUT_GROUP_BY:-}" "$github_actions" "$renderer_count_file" "$output_file" >"$rendered_output_file" 2>"$renderer_error_file"; then
+  if perl "$SCRIPT_DIR/render.pl" "$output_mode" "$scan_group_by" "$github_actions" "$renderer_count_file" "$output_file" >"$rendered_output_file" 2>"$renderer_error_file"; then
     cat "$stderr_file"
     cat "$rendered_output_file"
     todo_count="$(cat "$renderer_count_file")"
