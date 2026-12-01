@@ -194,6 +194,10 @@ append_extra_args_for_json_scan() {
 
     case "$token" in
       --)
+        if [[ "$json_scan_flag_inserted" == false ]]; then
+          args+=(--json)
+          json_scan_flag_inserted=true
+        fi
         after_double_dash=true
         args+=("$token")
         ;;
@@ -293,8 +297,11 @@ build_json_scan_args() {
     args+=(--no-ci-fail)
   fi
 
+  json_scan_flag_inserted=false
   append_extra_args_for_json_scan
-  args+=(--json)
+  if [[ "$json_scan_flag_inserted" == false ]]; then
+    args+=(--json)
+  fi
   select_output_mode
 }
 

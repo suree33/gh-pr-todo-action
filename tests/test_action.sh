@@ -293,6 +293,16 @@ Found 3 TODO-style comment(s)
 EOF
 assert_file_eq "$tmp_dir/expected-group-type" "$group_type_stdout" "group-by type output must stay compatible"
 
+reset_invocations
+terminator_stdout="$tmp_dir/terminator-stdout"
+GITHUB_ACTIONS=true INPUT_EXTRA_ARGS='--ignore XXX --' run_action "$tmp_dir/terminator-output" >"$terminator_stdout" 2>"$tmp_dir/terminator-stderr"
+assert_eq "1" "$(invocation_count)" "flag terminator mode must invoke the binary once"
+mapfile -t args < <(args_for_invocation 1)
+assert_eq "--json" "${args[-2]}" "JSON scan flag must precede the flag terminator"
+assert_eq "--" "${args[-1]}" "flag terminator must remain last"
+assert_output_value todo-count 3 "$tmp_dir/terminator-output"
+assert_output_value exit-code 0 "$tmp_dir/terminator-output"
+
 # Output-mode flags passed through extra-args keep their user-visible behavior.
 reset_invocations
 extra_count_stdout="$tmp_dir/extra-count-stdout"
