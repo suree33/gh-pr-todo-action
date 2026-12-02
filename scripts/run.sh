@@ -3,7 +3,6 @@ set -Eeuo pipefail
 
 REPO="Suree33/gh-pr-todo"
 RELEASES_URL="https://github.com/${REPO}/releases/download"
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 temporary_paths=()
 
 # Invoked by the EXIT trap below.
@@ -28,23 +27,7 @@ is_true() {
   esac
 }
 
-parse_go_bool() {
-  case "$1" in
-    1 | t | T | TRUE | true | True) printf 'true\n' ;;
-    0 | f | F | FALSE | false | False) printf 'false\n' ;;
-    *) return 1 ;;
-  esac
-}
-
-canonical_group_by() {
-  case "$1" in
-    [fF][iI][lL][eE]) printf 'file\n' ;;
-    [tT][yY][pP][eE]) printf 'type\n' ;;
-    *) return 1 ;;
-  esac
-}
-
-supports_json_output() {
+supports_json_file_output() {
   local version="$1"
   local major minor
 
@@ -54,11 +37,8 @@ supports_json_output() {
 
   major=$((10#${BASH_REMATCH[1]}))
   minor=$((10#${BASH_REMATCH[2]}))
-  ((major > 1 || (major == 1 && minor >= 2)))
-}
 
-json_renderer_available() {
-  command -v perl >/dev/null 2>&1 && perl -MJSON::PP -e1 >/dev/null 2>&1
+  ((major > 1 || (major == 1 && minor >= 3)))
 }
 
 sha256_file() {
@@ -167,138 +147,6 @@ append_extra_args() {
   fi
 }
 
-set_bool_output_flag() {
-  local flag="$1"
-  local value="$2"
-  local parsed
-
-  if ! parsed="$(parse_go_bool "$value")"; then
-    return 1
-  fi
-
-  case "$flag" in
-    name-only) want_name_only="$parsed" ;;
-    count) want_count="$parsed" ;;
-    json) want_json="$parsed" ;;
-  esac
-}
-
-append_extra_args_for_json_scan() {
-  local extra_args_string="${INPUT_EXTRA_ARGS:-}"
-  local -a extra_args=()
-  local index token value parsed_group_by
-  local after_double_dash=false
-
-  if [[ -z "$extra_args_string" ]]; then
-    return
-  fi
-
-  read -r -a extra_args <<<"$extra_args_string"
-  for ((index = 0; index < ${#extra_args[@]}; index += 1)); do
-    token="${extra_args[index]}"
-    if [[ "$after_double_dash" == true ]]; then
-      args+=("$token")
-      continue
-    fi
-
-    case "$token" in
-      --)
-        if [[ "$json_scan_flag_inserted" == false ]]; then
-          args+=(--json)
-          json_scan_flag_inserted=true
-        fi
-        after_double_dash=true
-        args+=("$token")
-        ;;
-      --group-by)
-        args+=("$token")
-        if ((index + 1 < ${#extra_args[@]})); then
-          ((index += 1))
-          value="${extra_args[index]}"
-          args+=("$value")
-          if parsed_group_by="$(canonical_group_by "$value")"; then
-            scan_group_by="$parsed_group_by"
-          fi
-        fi
-        ;;
-      --group-by=*)
-        args+=("$token")
-        value="${token#*=}"
-        if parsed_group_by="$(canonical_group_by "$value")"; then
-          scan_group_by="$parsed_group_by"
-        fi
-        ;;
-      --name-only)
-        want_name_only=true
-        ;;
-      --name-only=*)
-        value="${token#*=}"
-        if ! set_bool_output_flag name-only "$value"; then
-          args+=("$token")
-        fi
-        ;;
-      --count | -c)
-        want_count=true
-        ;;
-      --count=*)
-        value="${token#*=}"
-        if ! set_bool_output_flag count "$value"; then
-          args+=("$token")
-        fi
-        ;;
-      -c=*)
-        value="${token#*=}"
-        if ! set_bool_output_flag count "$value"; then
-          args+=("$token")
-        fi
-        ;;
-      --json)
-        want_json=true
-        ;;
-      --json=*)
-        value="${token#*=}"
-        if ! set_bool_output_flag json "$value"; then
-          args+=("$token")
-        fi
-        ;;
-      *)
-        args+=("$token")
-        ;;
-    esac
-  done
-}
-
-initialize_output_mode() {
-  local parsed_group_by
-
-  want_name_only=false
-  want_count=false
-  want_json=false
-  scan_group_by=""
-
-  if parsed_group_by="$(canonical_group_by "${INPUT_GROUP_BY:-}")"; then
-    scan_group_by="$parsed_group_by"
-  fi
-  if is_true "${INPUT_NAME_ONLY:-false}"; then
-    want_name_only=true
-  fi
-  if is_true "${INPUT_COUNT:-false}"; then
-    want_count=true
-  fi
-}
-
-select_output_mode() {
-  if [[ "$want_name_only" == true ]]; then
-    output_mode=name-only
-  elif [[ "$want_count" == true ]]; then
-    output_mode=count
-  elif [[ "$want_json" == true ]]; then
-    output_mode=json
-  else
-    output_mode=default
-  fi
-}
-
 build_args() {
   args=("$INPUT_PR_NUMBER")
   append_target_args
@@ -319,31 +167,32 @@ build_args() {
   append_extra_args
 }
 
-build_json_scan_args() {
-  initialize_output_mode
-
-  args=("$INPUT_PR_NUMBER")
-  append_target_args
-  append_filter_args
-
-  if is_true "${INPUT_NO_CI_FAIL:-false}"; then
-    args+=(--no-ci-fail)
-  fi
-
-  json_scan_flag_inserted=false
-  append_extra_args_for_json_scan
-  if [[ "$json_scan_flag_inserted" == false ]]; then
-    args+=(--json)
-  fi
-  select_output_mode
-}
-
 build_count_args() {
   args=("$INPUT_PR_NUMBER")
   append_target_args
   append_filter_args
   args+=(--count --no-ci-fail)
   append_extra_args
+}
+
+insert_json_file_args() {
+  local json_file="$1"
+  local -a args_with_json_file=()
+  local inserted=false
+  local arg
+
+  for arg in "${args[@]}"; do
+    if [[ "$inserted" == false && "$arg" == -- ]]; then
+      args_with_json_file+=(--json-file "$json_file")
+      inserted=true
+    fi
+    args_with_json_file+=("$arg")
+  done
+
+  if [[ "$inserted" == false ]]; then
+    args_with_json_file+=(--json-file "$json_file")
+  fi
+  args=("${args_with_json_file[@]}")
 }
 
 extract_count() {
@@ -359,6 +208,20 @@ extract_count() {
   ' "$output_file"
 }
 
+extract_json_count() {
+  local json_file="$1"
+
+  [[ -f "$json_file" ]] || return 0
+  awk '
+    $1 == "\"count\":" && $2 ~ /^[0-9]+,$/ {
+      value = $2
+      sub(/,$/, "", value)
+      print value
+      exit
+    }
+  ' "$json_file" 2>/dev/null || true
+}
+
 write_outputs() {
   local todo_count="$1"
   local exit_code="$2"
@@ -367,64 +230,6 @@ write_outputs() {
     printf 'todo-count=%s\n' "$todo_count"
     printf 'exit-code=%s\n' "$exit_code"
   } >>"$GITHUB_OUTPUT"
-}
-
-github_actions_enabled() {
-  case "${GITHUB_ACTIONS:-}" in
-    1 | t | T | TRUE | true | True) return 0 ;;
-    *) return 1 ;;
-  esac
-}
-
-run_legacy_scan() {
-  build_args
-  set +e
-  "$binary" "${args[@]}" 2>&1 | tee "$output_file"
-  exit_code="${PIPESTATUS[0]}"
-  set -e
-
-  todo_count="$(extract_count "$output_file")"
-  if [[ -z "$todo_count" ]]; then
-    build_count_args
-    set +e
-    "$binary" "${args[@]}" >"$count_output_file" 2>&1
-    count_exit_code="$?"
-    set -e
-
-    if [[ "$count_exit_code" -eq 0 ]]; then
-      todo_count="$(extract_count "$count_output_file")"
-    fi
-  fi
-}
-
-run_json_scan() {
-  local renderer_error_file rendered_output_file renderer_count_file stderr_file
-  local github_actions=false
-
-  renderer_error_file="$(mktemp)"
-  rendered_output_file="$(mktemp)"
-  renderer_count_file="$(mktemp)"
-  stderr_file="$(mktemp)"
-  temporary_paths+=("$renderer_error_file" "$rendered_output_file" "$renderer_count_file" "$stderr_file")
-
-  build_json_scan_args
-  set +e
-  "$binary" "${args[@]}" >"$output_file" 2>"$stderr_file"
-  exit_code="$?"
-  set -e
-
-  if github_actions_enabled; then
-    github_actions=true
-  fi
-
-  if perl "$SCRIPT_DIR/render.pl" "$output_mode" "$scan_group_by" "$github_actions" "$renderer_count_file" "$output_file" >"$rendered_output_file" 2>"$renderer_error_file"; then
-    cat "$stderr_file"
-    cat "$rendered_output_file"
-    todo_count="$(cat "$renderer_count_file")"
-  else
-    cat "$output_file"
-    cat "$stderr_file"
-  fi
 }
 
 if [[ -z "${GITHUB_OUTPUT:-}" ]]; then
@@ -444,20 +249,39 @@ prepare_binary
 
 output_file="$(mktemp)"
 count_output_file="$(mktemp)"
-temporary_paths+=("$output_file" "$count_output_file")
+json_output_file="$(mktemp)"
+temporary_paths+=("$output_file" "$count_output_file" "$json_output_file")
 
-exit_code=0
-todo_count=""
-count_exit_code=0
-use_json_scan=false
-if supports_json_output "$RESOLVED_VERSION" && json_renderer_available; then
-  use_json_scan=true
+use_json_file=false
+if supports_json_file_output "$RESOLVED_VERSION"; then
+  use_json_file=true
 fi
 
-if [[ "$use_json_scan" == true ]]; then
-  run_json_scan
+build_args
+if [[ "$use_json_file" == true ]]; then
+  insert_json_file_args "$json_output_file"
+fi
+
+set +e
+"$binary" "${args[@]}" 2>&1 | tee "$output_file"
+exit_code="${PIPESTATUS[0]}"
+set -e
+
+if [[ "$use_json_file" == true ]]; then
+  todo_count="$(extract_json_count "$json_output_file")"
 else
-  run_legacy_scan
+  todo_count="$(extract_count "$output_file")"
+  if [[ -z "$todo_count" ]]; then
+    build_count_args
+    set +e
+    "$binary" "${args[@]}" >"$count_output_file" 2>&1
+    count_exit_code="$?"
+    set -e
+
+    if [[ "$count_exit_code" -eq 0 ]]; then
+      todo_count="$(extract_count "$count_output_file")"
+    fi
+  fi
 fi
 
 write_outputs "$todo_count" "$exit_code"

@@ -4,7 +4,7 @@
 
 Run [`gh-pr-todo`](https://github.com/Suree33/gh-pr-todo) against a pull request in GitHub Actions. The action downloads the release binary for the current runner, verifies its GitHub-provided SHA-256 digest, caches it by resolved version and platform, and exposes the TODO count and command exit code.
 
-When the resolved `gh-pr-todo` release is v1.2.0 or newer, the action performs one scan with `--json` and renders the requested output mode, annotations, TODO count, and exit code from that single result. Older pinned releases remain supported through the previous compatibility path, which can require a second count-only scan.
+When the resolved `gh-pr-todo` release is v1.3.0 or newer, the action performs one scan in the requested output mode and passes `--json-file` so the same invocation also writes the structured TODO count. Older pinned releases remain supported through the previous compatibility path, which can require a second count-only scan.
 
 ## Usage
 
@@ -25,7 +25,7 @@ jobs:
       - id: todo
         uses: Suree33/gh-pr-todo-action@v1
         with:
-          version: v1.2.0
+          version: v1.3.0
           no-ci-fail: true
 
       - name: Show TODO count
@@ -46,7 +46,7 @@ Provide a PR number, URL, or branch when the event does not contain a pull reque
   with:
     repository: Suree33/gh-pr-todo
     pr-number: "147"
-    version: v1.2.0
+    version: v1.3.0
 ```
 
 ## Count Without Failing CI
@@ -55,7 +55,7 @@ Provide a PR number, URL, or branch when the event does not contain a pull reque
 - id: todo
   uses: Suree33/gh-pr-todo-action@v1
   with:
-    version: v1.2.0
+    version: v1.3.0
     count: true
     no-ci-fail: true
 
@@ -69,7 +69,7 @@ Severity values are `notice`, `warning`, and `error`. The value uses the `LEVEL=
 ```yaml
 - uses: Suree33/gh-pr-todo-action@v1
   with:
-    version: v1.2.0
+    version: v1.3.0
     group-by: file
     severity: error=FIXME,BUG
     ignore: NOTE,HACK
@@ -92,7 +92,7 @@ The resolved release tag is included in the cache key, so a newly published rele
 ```yaml
 - uses: Suree33/gh-pr-todo-action@v1
   with:
-    version: v1.2.0
+    version: v1.3.0
     cache: false
 ```
 
@@ -100,7 +100,7 @@ The resolved release tag is included in the cache key, so a newly published rele
 
 - **`github-token`** — Token used by GitHub CLI. Defaults to `${{ github.token }}`.
 - **`pr-number`** — Pull request number, URL, or branch. Defaults to the `pull_request` event number.
-- **`version`** — `gh-pr-todo` release tag, such as `v1.2.0`. Empty means latest.
+- **`version`** — `gh-pr-todo` release tag, such as `v1.3.0`. Empty means latest.
 - **`cache`** — Cache the verified binary by resolved version and platform. Default: `true`.
 - **`repository`** — Target repository in `OWNER/REPO` format. Defaults to the workflow repository.
 - **`group-by`** — Group results by `file` or `type`.
@@ -129,7 +129,7 @@ Tested GitHub-hosted runners:
 
 Matching release assets are also supported on self-hosted Linux (`amd64`, `arm64`, `arm`, `386`), macOS (`amd64`, `arm64`), and Windows (`amd64`, `arm64`, `386`) runners.
 
-The runner must provide Bash, GitHub CLI, curl, and either `sha256sum` or `shasum`. The single-scan path also uses Perl with the core `JSON::PP` module when available; if it is not available, the action preserves compatibility with the legacy scan path. These tools are available on the tested GitHub-hosted runners.
+The runner must provide Bash, GitHub CLI, curl, and either `sha256sum` or `shasum`. These are available on the tested GitHub-hosted runners.
 
 ## License
 

@@ -71,10 +71,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Verify JSON renderer runtime
-        shell: bash
-        run: perl -MJSON::PP -e1
-
       # Stable merged PR owned by this project; it exercises the explicit
       # cross-repository target without depending on a mutable open PR.
       - name: Run action against a pull request
