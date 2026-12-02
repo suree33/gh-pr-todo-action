@@ -116,10 +116,6 @@ while (($#)); do
   shift
 done
 
-if [[ -n "$json_file" && "${FAKE_SKIP_JSON_FILE:-false}" != true ]]; then
-  cat "${FAKE_JSON_SOURCE_OVERRIDE:-$FAKE_JSON_SOURCE}" >"$json_file"
-fi
-
 if [[ "$name_only" == true ]]; then
   printf 'docs/other.go\nsrc/main.go\n'
 elif [[ "$count_mode" == true ]]; then
@@ -145,6 +141,12 @@ Found 3 TODO-style comment(s)
 ::warning file=src/main.go,line=14,title=FIXME::// FIXME: second
 ::error file=docs/other.go,line=2,title=BUG::// BUG: third
 OUTPUT
+fi
+
+if [[ -n "$json_file" ]]; then
+  if ! cat "${FAKE_JSON_SOURCE_OVERRIDE:-$FAKE_JSON_SOURCE}" >"$json_file"; then
+    exit 1
+  fi
 fi
 exit "${FAKE_BINARY_EXIT_CODE:-0}"
 EOF
@@ -175,7 +177,6 @@ run_action() {
     FAKE_JSON_SOURCE="$fake_json" \
     FAKE_JSON_SOURCE_OVERRIDE="${FAKE_JSON_SOURCE_OVERRIDE-}" \
     FAKE_BINARY_EXIT_CODE="${FAKE_BINARY_EXIT_CODE:-0}" \
-    FAKE_SKIP_JSON_FILE="${FAKE_SKIP_JSON_FILE:-false}" \
     GITHUB_OUTPUT="$github_output" \
     GITHUB_ACTIONS="${GITHUB_ACTIONS-true}" \
     INPUT_PR_NUMBER="${INPUT_PR_NUMBER-42}" \
@@ -279,39 +280,50 @@ assert_eq "1" "$(invocation_count)" "explicit JSON mode must invoke the binary o
 assert_file_eq "$fake_json" "$extra_json_stdout" "explicit JSON stdout must pass through unchanged"
 assert_output_value todo-count 3 "$tmp_dir/extra-json-output"
 
-# A user-requested JSON report path is preserved and used for todo-count instead of being overridden.
+# A user-requested JSON report path stays under CLI ownership and uses the legacy count path.
 reset_invocations
 requested_json="$tmp_dir/requested.json"
 requested_json_output="$tmp_dir/requested-json-output"
 INPUT_EXTRA_ARGS="--json-file $requested_json" run_action "$requested_json_output" >"$tmp_dir/requested-json-stdout" 2>"$tmp_dir/requested-json-stderr"
-assert_eq "1" "$(invocation_count)" "requested JSON report mode must invoke the binary once"
-mapfile -t args < <(args_for_invocation 1)
-assert_eq "--json-file" "${args[-4]}" "requested JSON report flag must be preserved"
-assert_eq "$requested_json" "${args[-3]}" "requested JSON report path must be preserved"
-assert_eq "--json-file" "${args[-2]}" "internal JSON sidecar flag must follow the requested path"
-[[ "${args[-1]}" != "$requested_json" ]] || fail "requested JSON report path must not be overridden in place"
+assert_eq "2" "$(invocation_count)" "requested JSON report mode must use the legacy count path"
+mapfile -t first_args < <(args_for_invocation 1)
+mapfile -t second_args < <(args_for_invocation 2)
+assert_eq "5" "${#first_args[@]}" "requested JSON report scan must not receive an internal sidecar"
+assert_eq "7" "${#second_args[@]}" "requested JSON report count scan must not receive an internal sidecar"
+assert_eq "--json-file" "${first_args[-2]}" "requested JSON report flag must be preserved"
+assert_eq "$requested_json" "${first_args[-1]}" "requested JSON report path must be preserved"
+assert_eq "--json-file" "${second_args[-2]}" "requested JSON report count flag must be preserved"
+assert_eq "$requested_json" "${second_args[-1]}" "requested JSON report count path must be preserved"
 assert_file_eq "$fake_json" "$requested_json" "requested JSON report must be written"
 assert_output_value todo-count 3 "$requested_json_output"
+assert_output_value exit-code 0 "$requested_json_output"
 
 reset_invocations
 requested_json_equals="$tmp_dir/report=scan.json"
 requested_equals_output="$tmp_dir/requested-equals-output"
 INPUT_EXTRA_ARGS="--json-file=$requested_json_equals" run_action "$requested_equals_output" >"$tmp_dir/requested-equals-stdout" 2>"$tmp_dir/requested-equals-stderr"
-assert_eq "1" "$(invocation_count)" "equals-form JSON report mode must invoke the binary once"
-mapfile -t args < <(args_for_invocation 1)
-assert_eq "--json-file=$requested_json_equals" "${args[-3]}" "equals-form JSON report argument must be preserved"
-assert_eq "--json-file" "${args[-2]}" "internal JSON sidecar flag must follow the equals-form argument"
+assert_eq "2" "$(invocation_count)" "equals-form JSON report mode must use the legacy count path"
+mapfile -t first_args < <(args_for_invocation 1)
+mapfile -t second_args < <(args_for_invocation 2)
+assert_eq "4" "${#first_args[@]}" "equals-form JSON report scan must not receive an internal sidecar"
+assert_eq "6" "${#second_args[@]}" "equals-form JSON report count scan must not receive an internal sidecar"
+assert_eq "--json-file=$requested_json_equals" "${first_args[-1]}" "equals-form JSON report argument must be preserved"
+assert_eq "--json-file=$requested_json_equals" "${second_args[-1]}" "equals-form JSON report count argument must be preserved"
 assert_file_eq "$fake_json" "$requested_json_equals" "equals-form JSON report must be written"
 assert_output_value todo-count 3 "$requested_equals_output"
 
+# A report write failure keeps the CLI's failure behavior: no count, scanner exit code, and no extra scan rewrite.
 reset_invocations
-stale_json="$tmp_dir/stale.json"
-cp "$fake_json" "$stale_json"
-stale_output="$tmp_dir/stale-output"
-FAKE_SKIP_JSON_FILE=true INPUT_EXTRA_ARGS="--json-file $stale_json" run_action "$stale_output" >"$tmp_dir/stale-stdout" 2>"$tmp_dir/stale-stderr"
-assert_eq "1" "$(invocation_count)" "failed JSON report scan must invoke the binary once"
-assert_file_eq "$fake_json" "$stale_json" "failed scan must not replace an existing requested report"
-assert_output_value todo-count "" "$stale_output"
+missing_report="$tmp_dir/missing-parent/report.json"
+copy_failure_output="$tmp_dir/copy-failure-output"
+set +e
+INPUT_EXTRA_ARGS="--json-file $missing_report" run_action "$copy_failure_output" >"$tmp_dir/copy-failure-stdout" 2>"$tmp_dir/copy-failure-stderr"
+copy_failure_exit="$?"
+set -e
+assert_eq "1" "$copy_failure_exit" "report write failure must fail the action"
+assert_eq "2" "$(invocation_count)" "report write failure must use the legacy count path"
+assert_output_value todo-count "" "$copy_failure_output"
+assert_output_value exit-code 1 "$copy_failure_output"
 
 # Values consumed by other flags are not mistaken for a requested JSON report path.
 reset_invocations
@@ -322,17 +334,21 @@ assert_eq "1" "$(invocation_count)" "ignore-path value case must invoke the bina
 [[ ! -e "$ignore_pattern_json" ]] || fail "ignore-path value must not be overwritten as a JSON report"
 assert_output_value todo-count 3 "$ignore_pattern_output"
 
-# A report copy failure fails the action while exit-code still reports the scanner's own status.
 reset_invocations
-missing_report="$tmp_dir/missing-parent/report.json"
-copy_failure_output="$tmp_dir/copy-failure-output"
-set +e
-INPUT_EXTRA_ARGS="--json-file $missing_report" run_action "$copy_failure_output" >"$tmp_dir/copy-failure-stdout" 2>"$tmp_dir/copy-failure-stderr"
-copy_failure_exit="$?"
-set -e
-assert_eq "1" "$copy_failure_exit" "report copy failure must fail the action"
-assert_output_value todo-count 3 "$copy_failure_output"
-assert_output_value exit-code 0 "$copy_failure_output"
+repo_value_json="$tmp_dir/repo-value-output.json"
+repo_value_output="$tmp_dir/repo-value-output"
+INPUT_EXTRA_ARGS="-R --json-file=$repo_value_json" run_action "$repo_value_output" >"$tmp_dir/repo-value-stdout" 2>"$tmp_dir/repo-value-stderr"
+assert_eq "1" "$(invocation_count)" "repo shorthand value case must invoke the binary once"
+[[ ! -e "$repo_value_json" ]] || fail "repo shorthand value must not be overwritten as a JSON report"
+assert_output_value todo-count 3 "$repo_value_output"
+
+reset_invocations
+clustered_repo_value_json="$tmp_dir/clustered-repo-value-output.json"
+clustered_repo_value_output="$tmp_dir/clustered-repo-value-output"
+INPUT_EXTRA_ARGS="-cR --json-file=$clustered_repo_value_json" run_action "$clustered_repo_value_output" >"$tmp_dir/clustered-repo-value-stdout" 2>"$tmp_dir/clustered-repo-value-stderr"
+assert_eq "1" "$(invocation_count)" "clustered repo shorthand value case must invoke the binary once"
+[[ ! -e "$clustered_repo_value_json" ]] || fail "clustered repo shorthand value must not be overwritten as a JSON report"
+assert_output_value todo-count 3 "$clustered_repo_value_output"
 
 # The internal --json-file arguments must precede a flag terminator so the CLI still parses them.
 reset_invocations

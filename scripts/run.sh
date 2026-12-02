@@ -175,6 +175,27 @@ build_count_args() {
   append_extra_args
 }
 
+shorthand_repo_consumes_value() {
+  local token="$1"
+  local shorthand i ch
+
+  [[ "$token" == -[!-]* ]] || return 1
+  shorthand="${token#-}"
+  for ((i = 0; i < ${#shorthand}; i++)); do
+    ch="${shorthand:i:1}"
+    case "$ch" in
+      c | h) ;;
+      R)
+        ((i == ${#shorthand} - 1))
+        return
+        ;;
+      *) return 1 ;;
+    esac
+  done
+
+  return 1
+}
+
 extract_json_file_arg() {
   local value=""
   local present=false
@@ -195,6 +216,10 @@ extract_json_file_arg() {
     if [[ "$arg" == -- ]]; then
       break
     fi
+    if shorthand_repo_consumes_value "$arg"; then
+      skip_flag_value=true
+      continue
+    fi
     case "$arg" in
       --json-file)
         present=true
@@ -206,7 +231,7 @@ extract_json_file_arg() {
         expect_json_value=false
         value="${arg#*=}"
         ;;
-      --repo | --group-by | --severity | --ignore | --ignore-path | -R)
+      --repo | --group-by | --severity | --ignore | --ignore-path)
         skip_flag_value=true
         ;;
     esac
@@ -292,37 +317,20 @@ output_file="$(mktemp)"
 count_output_file="$(mktemp)"
 temporary_paths+=("$output_file" "$count_output_file")
 
-use_json_file=false
-if supports_json_file_output "$RESOLVED_VERSION"; then
-  use_json_file=true
-fi
-
 build_args
+use_json_file=false
 json_output_file=""
-requested_json_file=""
-has_requested_json_file=false
-if [[ "$use_json_file" == true ]]; then
+if supports_json_file_output "$RESOLVED_VERSION" && ! extract_json_file_arg >/dev/null; then
+  use_json_file=true
   json_output_file="$(mktemp)"
   temporary_paths+=("$json_output_file")
-  if requested_json_file="$(extract_json_file_arg)"; then
-    has_requested_json_file=true
-  fi
-  if [[ "$has_requested_json_file" == false || -n "$requested_json_file" ]]; then
-    insert_json_file_args "$json_output_file"
-  fi
+  insert_json_file_args "$json_output_file"
 fi
 
 set +e
 "$binary" "${args[@]}" 2>&1 | tee "$output_file"
 exit_code="${PIPESTATUS[0]}"
-action_exit_code="$exit_code"
 set -e
-
-if [[ "$use_json_file" == true && "$has_requested_json_file" == true && -n "$requested_json_file" && -s "$json_output_file" ]]; then
-  if ! cat "$json_output_file" >"$requested_json_file"; then
-    action_exit_code=1
-  fi
-fi
 
 if [[ "$use_json_file" == true ]]; then
   todo_count="$(extract_json_count "$json_output_file")"
@@ -342,4 +350,4 @@ else
 fi
 
 write_outputs "$todo_count" "$exit_code"
-exit "$action_exit_code"
+exit "$exit_code"

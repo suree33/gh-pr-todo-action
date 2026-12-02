@@ -4,7 +4,7 @@
 
 Run [`gh-pr-todo`](https://github.com/Suree33/gh-pr-todo) against a pull request in GitHub Actions. The action downloads the release binary for the current runner, verifies its GitHub-provided SHA-256 digest, caches it by resolved version and platform, and exposes the TODO count and command exit code.
 
-When the resolved `gh-pr-todo` release is v1.3.0 or newer, the action performs one scan in the requested output mode and passes `--json-file` so the same invocation also writes the structured TODO count. Older pinned releases remain supported through the previous compatibility path, which can require a second count-only scan.
+When the resolved `gh-pr-todo` release is v1.3.0 or newer and `extra-args` does not already include `--json-file`, the action performs one scan in the requested output mode and passes `--json-file` so the same invocation also writes the structured TODO count. Older pinned releases remain supported through the previous compatibility path, which can require a second count-only scan. If `extra-args` supplies `--json-file`, the action leaves that report path under the CLI's ownership and uses the same compatibility path so report write failures keep the CLI's original output and exit behavior.
 
 ## Usage
 
