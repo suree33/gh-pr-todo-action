@@ -290,12 +290,15 @@ fi
 
 build_args
 json_output_file=""
+requested_json_file=""
+has_requested_json_file=false
 if [[ "$use_json_file" == true ]]; then
+  json_output_file="$(mktemp)"
+  temporary_paths+=("$json_output_file")
   if requested_json_file="$(extract_json_file_arg)"; then
-    json_output_file="$requested_json_file"
-  else
-    json_output_file="$(mktemp)"
-    temporary_paths+=("$json_output_file")
+    has_requested_json_file=true
+  fi
+  if [[ "$has_requested_json_file" == false || -n "$requested_json_file" ]]; then
     insert_json_file_args "$json_output_file"
   fi
 fi
@@ -304,6 +307,12 @@ set +e
 "$binary" "${args[@]}" 2>&1 | tee "$output_file"
 exit_code="${PIPESTATUS[0]}"
 set -e
+
+if [[ "$use_json_file" == true && "$has_requested_json_file" == true && -n "$requested_json_file" && -s "$json_output_file" ]]; then
+  if ! cat "$json_output_file" >"$requested_json_file"; then
+    exit_code=1
+  fi
+fi
 
 if [[ "$use_json_file" == true ]]; then
   todo_count="$(extract_json_count "$json_output_file")"
