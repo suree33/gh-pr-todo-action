@@ -129,6 +129,10 @@ Matching release assets are also supported on self-hosted Linux (`amd64`, `arm64
 
 The runner must provide Bash, GitHub CLI, curl, and either `sha256sum` or `shasum`. These are available on the tested GitHub-hosted runners.
 
+## Continuous Verification
+
+CI exercises the action on GitHub-hosted runners with the permanent fixture matrix in [`Suree33/pr-todo-test`](https://github.com/Suree33/pr-todo-test). The fixtures cover exact TODO counts, branch and numeric PR targets, cache-disabled downloads, filtering inputs, CI failure and suppression, remote configuration, and the default annotation-producing output path.
+
 ## License
 
 [MIT](LICENSE)

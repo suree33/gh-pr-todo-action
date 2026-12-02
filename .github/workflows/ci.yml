@@ -57,8 +57,8 @@ jobs:
           [[ "$RESOLVED_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]
           [[ "$EXIT_CODE" == "0" ]]
 
-  smoke-test:
-    name: Smoke test (${{ matrix.os }})
+  fixture-smoke-test:
+    name: Fixture smoke (${{ matrix.os }}, ${{ matrix.fixture.name }})
     strategy:
       fail-fast: false
       matrix:
@@ -66,29 +66,168 @@ jobs:
           - ubuntu-latest
           - macos-latest
           - windows-latest
+        fixture:
+          - name: clean-branch
+            target: fixture/action-clean
+            expected_count: "0"
+            cache: "false"
+          - name: mixed-pr-number
+            target: "18"
+            expected_count: "6"
+            cache: "true"
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      # Stable merged PR owned by this project; it exercises the explicit
-      # cross-repository target without depending on a mutable open PR.
-      - name: Run action against a pull request
+      - name: Run action against fixture
         id: todo
         uses: ./
         with:
-          repository: Suree33/gh-pr-todo
-          pr-number: "147"
+          repository: Suree33/pr-todo-test
+          pr-number: ${{ matrix.fixture.target }}
+          version: v1.2.0
+          cache: ${{ matrix.fixture.cache }}
           count: "true"
           no-ci-fail: "true"
 
-      - name: Verify outputs
+      - name: Verify fixture outputs
         shell: bash
         env:
           TODO_COUNT: ${{ steps.todo.outputs.todo-count }}
           RESOLVED_VERSION: ${{ steps.todo.outputs.version }}
           EXIT_CODE: ${{ steps.todo.outputs.exit-code }}
+          EXPECTED_TODO_COUNT: ${{ matrix.fixture.expected_count }}
         run: |
-          [[ "$TODO_COUNT" =~ ^[0-9]+$ ]]
-          [[ "$RESOLVED_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]
-          [[ "$EXIT_CODE" == "0" ]]
+          if [[ "$TODO_COUNT" != "$EXPECTED_TODO_COUNT" ]]; then
+            printf 'Expected todo-count %s, got %s\n' "$EXPECTED_TODO_COUNT" "$TODO_COUNT" >&2
+            exit 1
+          fi
+          if [[ "$RESOLVED_VERSION" != "v1.2.0" ]]; then
+            printf 'Expected version v1.2.0, got %s\n' "$RESOLVED_VERSION" >&2
+            exit 1
+          fi
+          if [[ "$EXIT_CODE" != "0" ]]; then
+            printf 'Expected exit-code 0, got %s\n' "$EXIT_CODE" >&2
+            exit 1
+          fi
+
+  fixture-input-test:
+    name: Fixture input (${{ matrix.scenario.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario:
+          - name: filtered-output
+            target: fixture/action-mixed-markers
+            group_by: ""
+            name_only: "true"
+            count: "true"
+            severity: warning=TODO
+            ignore: FIXME,HACK
+            no_ci_fail: "true"
+            extra_args: --ignore NOTE
+            expected_count: "3"
+            expected_exit_code: "0"
+            expected_outcome: success
+            continue_on_error: false
+          - name: error-exit
+            target: fixture/action-mixed-markers
+            group_by: ""
+            name_only: "false"
+            count: "true"
+            severity: error=FIXME
+            ignore: ""
+            no_ci_fail: "false"
+            extra_args: ""
+            expected_count: "6"
+            expected_exit_code: "1"
+            expected_outcome: failure
+            continue_on_error: true
+          - name: error-suppressed
+            target: fixture/action-mixed-markers
+            group_by: ""
+            name_only: "false"
+            count: "true"
+            severity: error=FIXME
+            ignore: ""
+            no_ci_fail: "true"
+            extra_args: ""
+            expected_count: "6"
+            expected_exit_code: "0"
+            expected_outcome: success
+            continue_on_error: false
+          - name: remote-config
+            target: fixture/action-remote-config
+            group_by: ""
+            name_only: "false"
+            count: "true"
+            severity: ""
+            ignore: ""
+            no_ci_fail: "false"
+            extra_args: ""
+            expected_count: "2"
+            expected_exit_code: "0"
+            expected_outcome: success
+            continue_on_error: false
+          - name: default-annotations
+            target: fixture/action-annotations
+            group_by: file
+            name_only: "false"
+            count: "false"
+            severity: ""
+            ignore: ""
+            no_ci_fail: "true"
+            extra_args: ""
+            expected_count: "4"
+            expected_exit_code: "0"
+            expected_outcome: success
+            continue_on_error: false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Run action against fixture
+        id: todo
+        uses: ./
+        continue-on-error: ${{ matrix.scenario.continue_on_error }}
+        with:
+          repository: Suree33/pr-todo-test
+          pr-number: ${{ matrix.scenario.target }}
+          version: v1.2.0
+          group-by: ${{ matrix.scenario.group_by }}
+          name-only: ${{ matrix.scenario.name_only }}
+          count: ${{ matrix.scenario.count }}
+          severity: ${{ matrix.scenario.severity }}
+          ignore: ${{ matrix.scenario.ignore }}
+          no-ci-fail: ${{ matrix.scenario.no_ci_fail }}
+          extra-args: ${{ matrix.scenario.extra_args }}
+
+      - name: Verify fixture outputs
+        shell: bash
+        env:
+          TODO_COUNT: ${{ steps.todo.outputs.todo-count }}
+          RESOLVED_VERSION: ${{ steps.todo.outputs.version }}
+          EXIT_CODE: ${{ steps.todo.outputs.exit-code }}
+          ACTION_OUTCOME: ${{ steps.todo.outcome }}
+          EXPECTED_TODO_COUNT: ${{ matrix.scenario.expected_count }}
+          EXPECTED_EXIT_CODE: ${{ matrix.scenario.expected_exit_code }}
+          EXPECTED_OUTCOME: ${{ matrix.scenario.expected_outcome }}
+        run: |
+          if [[ "$TODO_COUNT" != "$EXPECTED_TODO_COUNT" ]]; then
+            printf 'Expected todo-count %s, got %s\n' "$EXPECTED_TODO_COUNT" "$TODO_COUNT" >&2
+            exit 1
+          fi
+          if [[ "$RESOLVED_VERSION" != "v1.2.0" ]]; then
+            printf 'Expected version v1.2.0, got %s\n' "$RESOLVED_VERSION" >&2
+            exit 1
+          fi
+          if [[ "$EXIT_CODE" != "$EXPECTED_EXIT_CODE" ]]; then
+            printf 'Expected exit-code %s, got %s\n' "$EXPECTED_EXIT_CODE" "$EXIT_CODE" >&2
+            exit 1
+          fi
+          if [[ "$ACTION_OUTCOME" != "$EXPECTED_OUTCOME" ]]; then
+            printf 'Expected action outcome %s, got %s\n' "$EXPECTED_OUTCOME" "$ACTION_OUTCOME" >&2
+            exit 1
+          fi
