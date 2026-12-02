@@ -69,10 +69,12 @@ jobs:
         fixture:
           - name: clean-branch
             target: fixture/action-clean
+            expected_head: 22ed5f3b00b8f1cb7a891c8c4748948d2ba64851
             expected_count: "0"
             cache: "false"
           - name: mixed-pr-number
             target: "18"
+            expected_head: a55c80e05ed544e338aba5589eb5c8a8273cd3d7
             expected_count: "6"
             cache: "true"
     runs-on: ${{ matrix.os }}
@@ -98,7 +100,15 @@ jobs:
           RESOLVED_VERSION: ${{ steps.todo.outputs.version }}
           EXIT_CODE: ${{ steps.todo.outputs.exit-code }}
           EXPECTED_TODO_COUNT: ${{ matrix.fixture.expected_count }}
+          EXPECTED_HEAD: ${{ matrix.fixture.expected_head }}
+          TARGET: ${{ matrix.fixture.target }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          fixture_head="$(gh pr view "$TARGET" --repo Suree33/pr-todo-test --json headRefOid --jq '.headRefOid')"
+          if [[ "$fixture_head" != "$EXPECTED_HEAD" ]]; then
+            printf 'Expected fixture head %s, got %s\n' "$EXPECTED_HEAD" "$fixture_head" >&2
+            exit 1
+          fi
           if [[ "$TODO_COUNT" != "$EXPECTED_TODO_COUNT" ]]; then
             printf 'Expected todo-count %s, got %s\n' "$EXPECTED_TODO_COUNT" "$TODO_COUNT" >&2
             exit 1
@@ -120,6 +130,7 @@ jobs:
         scenario:
           - name: filtered-output
             target: fixture/action-mixed-markers
+            expected_head: a55c80e05ed544e338aba5589eb5c8a8273cd3d7
             group_by: ""
             name_only: "true"
             count: "true"
@@ -133,6 +144,7 @@ jobs:
             continue_on_error: false
           - name: error-exit
             target: fixture/action-mixed-markers
+            expected_head: a55c80e05ed544e338aba5589eb5c8a8273cd3d7
             group_by: ""
             name_only: "false"
             count: "true"
@@ -146,6 +158,7 @@ jobs:
             continue_on_error: true
           - name: error-suppressed
             target: fixture/action-mixed-markers
+            expected_head: a55c80e05ed544e338aba5589eb5c8a8273cd3d7
             group_by: ""
             name_only: "false"
             count: "true"
@@ -159,6 +172,7 @@ jobs:
             continue_on_error: false
           - name: remote-config
             target: fixture/action-remote-config
+            expected_head: 8a5b5cd057dc617b23f15a942cec24f262771d8a
             group_by: ""
             name_only: "false"
             count: "true"
@@ -172,6 +186,7 @@ jobs:
             continue_on_error: false
           - name: default-annotations
             target: fixture/action-annotations
+            expected_head: e28b3ae5b0b1881f0e1c277553231efbcdf0246c
             group_by: file
             name_only: "false"
             count: "false"
@@ -214,7 +229,15 @@ jobs:
           EXPECTED_TODO_COUNT: ${{ matrix.scenario.expected_count }}
           EXPECTED_EXIT_CODE: ${{ matrix.scenario.expected_exit_code }}
           EXPECTED_OUTCOME: ${{ matrix.scenario.expected_outcome }}
+          EXPECTED_HEAD: ${{ matrix.scenario.expected_head }}
+          TARGET: ${{ matrix.scenario.target }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          fixture_head="$(gh pr view "$TARGET" --repo Suree33/pr-todo-test --json headRefOid --jq '.headRefOid')"
+          if [[ "$fixture_head" != "$EXPECTED_HEAD" ]]; then
+            printf 'Expected fixture head %s, got %s\n' "$EXPECTED_HEAD" "$fixture_head" >&2
+            exit 1
+          fi
           if [[ "$TODO_COUNT" != "$EXPECTED_TODO_COUNT" ]]; then
             printf 'Expected todo-count %s, got %s\n' "$EXPECTED_TODO_COUNT" "$TODO_COUNT" >&2
             exit 1
