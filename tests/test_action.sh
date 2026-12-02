@@ -279,6 +279,28 @@ assert_eq "1" "$(invocation_count)" "explicit JSON mode must invoke the binary o
 assert_file_eq "$fake_json" "$extra_json_stdout" "explicit JSON stdout must pass through unchanged"
 assert_output_value todo-count 3 "$tmp_dir/extra-json-output"
 
+# A user-requested JSON report path is preserved and used for todo-count instead of being overridden.
+reset_invocations
+requested_json="$tmp_dir/requested.json"
+requested_json_output="$tmp_dir/requested-json-output"
+INPUT_EXTRA_ARGS="--json-file $requested_json" run_action "$requested_json_output" >"$tmp_dir/requested-json-stdout" 2>"$tmp_dir/requested-json-stderr"
+assert_eq "1" "$(invocation_count)" "requested JSON report mode must invoke the binary once"
+mapfile -t args < <(args_for_invocation 1)
+assert_eq "--json-file" "${args[-2]}" "requested JSON report flag must remain last"
+assert_eq "$requested_json" "${args[-1]}" "requested JSON report path must be preserved"
+assert_file_eq "$fake_json" "$requested_json" "requested JSON report must be written"
+assert_output_value todo-count 3 "$requested_json_output"
+
+reset_invocations
+requested_json_equals="$tmp_dir/requested-equals.json"
+requested_equals_output="$tmp_dir/requested-equals-output"
+INPUT_EXTRA_ARGS="--json-file=$requested_json_equals" run_action "$requested_equals_output" >"$tmp_dir/requested-equals-stdout" 2>"$tmp_dir/requested-equals-stderr"
+assert_eq "1" "$(invocation_count)" "equals-form JSON report mode must invoke the binary once"
+mapfile -t args < <(args_for_invocation 1)
+assert_eq "--json-file=$requested_json_equals" "${args[-1]}" "equals-form JSON report argument must be preserved"
+assert_file_eq "$fake_json" "$requested_json_equals" "equals-form JSON report must be written"
+assert_output_value todo-count 3 "$requested_equals_output"
+
 # The internal --json-file arguments must precede a flag terminator so the CLI still parses them.
 reset_invocations
 terminator_stdout="$tmp_dir/terminator-stdout"

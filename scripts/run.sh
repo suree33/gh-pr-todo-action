@@ -175,6 +175,38 @@ build_count_args() {
   append_extra_args
 }
 
+extract_json_file_arg() {
+  local value=""
+  local present=false
+  local expect_value=false
+  local arg
+
+  for arg in "${args[@]}"; do
+    if [[ "$expect_value" == true ]]; then
+      value="$arg"
+      expect_value=false
+      continue
+    fi
+    if [[ "$arg" == -- ]]; then
+      break
+    fi
+    if [[ "$arg" == --json-file ]]; then
+      present=true
+      expect_value=true
+      value=""
+      continue
+    fi
+    if [[ "$arg" == --json-file=* ]]; then
+      present=true
+      expect_value=false
+      value="${arg#*=}"
+    fi
+  done
+
+  [[ "$present" == true ]] || return 1
+  printf '%s' "$value"
+}
+
 insert_json_file_args() {
   local json_file="$1"
   local -a args_with_json_file=()
@@ -249,8 +281,7 @@ prepare_binary
 
 output_file="$(mktemp)"
 count_output_file="$(mktemp)"
-json_output_file="$(mktemp)"
-temporary_paths+=("$output_file" "$count_output_file" "$json_output_file")
+temporary_paths+=("$output_file" "$count_output_file")
 
 use_json_file=false
 if supports_json_file_output "$RESOLVED_VERSION"; then
@@ -258,8 +289,15 @@ if supports_json_file_output "$RESOLVED_VERSION"; then
 fi
 
 build_args
+json_output_file=""
 if [[ "$use_json_file" == true ]]; then
-  insert_json_file_args "$json_output_file"
+  if requested_json_file="$(extract_json_file_arg)"; then
+    json_output_file="$requested_json_file"
+  else
+    json_output_file="$(mktemp)"
+    temporary_paths+=("$json_output_file")
+    insert_json_file_args "$json_output_file"
+  fi
 fi
 
 set +e
