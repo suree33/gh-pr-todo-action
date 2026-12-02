@@ -206,19 +206,11 @@ flag_consumes_next_value() {
   shorthand_repo_consumes_value "$1"
 }
 
-extract_json_file_arg() {
-  local value=""
-  local present=false
-  local expect_json_value=false
+has_json_file_arg() {
   local skip_flag_value=false
   local arg
 
   for arg in "${args[@]}"; do
-    if [[ "$expect_json_value" == true ]]; then
-      value="$arg"
-      expect_json_value=false
-      continue
-    fi
     if [[ "$skip_flag_value" == true ]]; then
       skip_flag_value=false
       continue
@@ -231,21 +223,11 @@ extract_json_file_arg() {
       continue
     fi
     case "$arg" in
-      --json-file)
-        present=true
-        expect_json_value=true
-        value=""
-        ;;
-      --json-file=*)
-        present=true
-        expect_json_value=false
-        value="${arg#*=}"
-        ;;
+      --json-file | --json-file=*) return 0 ;;
     esac
   done
 
-  [[ "$present" == true ]] || return 1
-  printf '%s' "$value"
+  return 1
 }
 
 insert_json_file_args() {
@@ -346,7 +328,7 @@ temporary_paths+=("$output_file" "$count_output_file")
 build_args
 use_json_file=false
 json_output_file=""
-if supports_json_file_output "$RESOLVED_VERSION" && ! extract_json_file_arg >/dev/null; then
+if supports_json_file_output "$RESOLVED_VERSION" && ! has_json_file_arg; then
   use_json_file=true
   json_output_file="$(mktemp)"
   temporary_paths+=("$json_output_file")
