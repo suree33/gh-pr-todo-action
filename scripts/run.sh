@@ -27,6 +27,20 @@ is_true() {
   esac
 }
 
+supports_json_file_output() {
+  local version="$1"
+  local major minor
+
+  if [[ ! "$version" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+    return 1
+  fi
+
+  major=$((10#${BASH_REMATCH[1]}))
+  minor=$((10#${BASH_REMATCH[2]}))
+
+  ((major > 1 || (major == 1 && minor >= 3)))
+}
+
 sha256_file() {
   local path="$1"
   local hash_output
@@ -161,6 +175,100 @@ build_count_args() {
   append_extra_args
 }
 
+shorthand_repo_consumes_value() {
+  local token="$1"
+  local shorthand i ch
+
+  [[ "$token" == -[!-]* ]] || return 1
+  shorthand="${token#-}"
+  for ((i = 0; i < ${#shorthand}; i++)); do
+    ch="${shorthand:i:1}"
+    case "$ch" in
+      c | h) ;;
+      R)
+        if ((i == ${#shorthand} - 1)); then
+          return 0
+        fi
+        return 1
+        ;;
+      *) return 1 ;;
+    esac
+  done
+
+  return 1
+}
+
+flag_consumes_next_value() {
+  case "$1" in
+    --repo | --group-by | --severity | --ignore | --ignore-path) return 0 ;;
+  esac
+
+  shorthand_repo_consumes_value "$1"
+}
+
+has_json_file_arg() {
+  local skip_flag_value=false
+  local arg
+
+  for arg in "${args[@]}"; do
+    if [[ "$skip_flag_value" == true ]]; then
+      skip_flag_value=false
+      continue
+    fi
+    if [[ "$arg" == -- ]]; then
+      break
+    fi
+    if flag_consumes_next_value "$arg"; then
+      skip_flag_value=true
+      continue
+    fi
+    case "$arg" in
+      --json-file | --json-file=*) return 0 ;;
+    esac
+  done
+
+  return 1
+}
+
+insert_json_file_args() {
+  local json_file="$1"
+  local -a args_with_json_file=()
+  local -a final_args=()
+  local inserted=false
+  local skip_flag_value=false
+  local arg i
+
+  for arg in "${args[@]}"; do
+    if [[ "$skip_flag_value" == true ]]; then
+      skip_flag_value=false
+      args_with_json_file+=("$arg")
+      continue
+    fi
+    if [[ "$inserted" == false && "$arg" == -- ]]; then
+      args_with_json_file+=(--json-file "$json_file")
+      inserted=true
+    elif [[ "$inserted" == false ]] && flag_consumes_next_value "$arg"; then
+      skip_flag_value=true
+    fi
+    args_with_json_file+=("$arg")
+  done
+
+  if [[ "$inserted" == false ]]; then
+    if [[ "$skip_flag_value" == true ]]; then
+      for ((i = 0; i < ${#args_with_json_file[@]}; i++)); do
+        if ((i == ${#args_with_json_file[@]} - 1)); then
+          final_args+=(--json-file "$json_file")
+        fi
+        final_args+=("${args_with_json_file[i]}")
+      done
+      args_with_json_file=("${final_args[@]}")
+    else
+      args_with_json_file+=(--json-file "$json_file")
+    fi
+  fi
+  args=("${args_with_json_file[@]}")
+}
+
 extract_count() {
   local output_file="$1"
 
@@ -172,6 +280,20 @@ extract_count() {
       }
     }
   ' "$output_file"
+}
+
+extract_json_count() {
+  local json_file="$1"
+
+  [[ -f "$json_file" ]] || return 0
+  awk '
+    $1 == "\"count\":" && $2 ~ /^[0-9]+,$/ {
+      value = $2
+      sub(/,$/, "", value)
+      print value
+      exit
+    }
+  ' <"$json_file" 2>/dev/null || true
 }
 
 write_outputs() {
@@ -204,21 +326,34 @@ count_output_file="$(mktemp)"
 temporary_paths+=("$output_file" "$count_output_file")
 
 build_args
+use_json_file=false
+json_output_file=""
+if supports_json_file_output "$RESOLVED_VERSION" && ! has_json_file_arg; then
+  use_json_file=true
+  json_output_file="$(mktemp)"
+  temporary_paths+=("$json_output_file")
+  insert_json_file_args "$json_output_file"
+fi
+
 set +e
 "$binary" "${args[@]}" 2>&1 | tee "$output_file"
 exit_code="${PIPESTATUS[0]}"
 set -e
 
-todo_count="$(extract_count "$output_file")"
-if [[ -z "$todo_count" ]]; then
-  build_count_args
-  set +e
-  "$binary" "${args[@]}" >"$count_output_file" 2>&1
-  count_exit_code="$?"
-  set -e
+if [[ "$use_json_file" == true ]]; then
+  todo_count="$(extract_json_count "$json_output_file")"
+else
+  todo_count="$(extract_count "$output_file")"
+  if [[ -z "$todo_count" ]]; then
+    build_count_args
+    set +e
+    "$binary" "${args[@]}" >"$count_output_file" 2>&1
+    count_exit_code="$?"
+    set -e
 
-  if [[ "$count_exit_code" -eq 0 ]]; then
-    todo_count="$(extract_count "$count_output_file")"
+    if [[ "$count_exit_code" -eq 0 ]]; then
+      todo_count="$(extract_count "$count_output_file")"
+    fi
   fi
 fi
 

@@ -4,6 +4,8 @@
 
 Run [`gh-pr-todo`](https://github.com/Suree33/gh-pr-todo) against a pull request in GitHub Actions. The action downloads the release binary for the current runner, verifies its GitHub-provided SHA-256 digest, caches it by resolved version and platform, and exposes the TODO count and command exit code.
 
+When the resolved `gh-pr-todo` release is v1.3.0 or newer and `extra-args` does not already include `--json-file`, the action performs one scan in the requested output mode and passes `--json-file` so the same invocation also writes the structured TODO count. Older pinned releases remain supported through the previous compatibility path, which can require a second count-only scan. If `extra-args` supplies `--json-file`, the action leaves that report path under the CLI's ownership and uses the same compatibility path so report write failures keep the CLI's original output and exit behavior.
+
 ## Usage
 
 ```yaml
@@ -23,7 +25,7 @@ jobs:
       - id: todo
         uses: Suree33/gh-pr-todo-action@v1
         with:
-          version: v1.1.7
+          version: v1.3.0
           no-ci-fail: true
 
       - name: Show TODO count
@@ -44,7 +46,7 @@ Provide a PR number, URL, or branch when the event does not contain a pull reque
   with:
     repository: Suree33/gh-pr-todo
     pr-number: "147"
-    version: v1.1.7
+    version: v1.3.0
 ```
 
 ## Count Without Failing CI
@@ -53,7 +55,7 @@ Provide a PR number, URL, or branch when the event does not contain a pull reque
 - id: todo
   uses: Suree33/gh-pr-todo-action@v1
   with:
-    version: v1.1.7
+    version: v1.3.0
     count: true
     no-ci-fail: true
 
@@ -67,7 +69,7 @@ Severity values are `notice`, `warning`, and `error`. The value uses the `LEVEL=
 ```yaml
 - uses: Suree33/gh-pr-todo-action@v1
   with:
-    version: v1.1.7
+    version: v1.3.0
     group-by: file
     severity: error=FIXME,BUG
     ignore: NOTE,HACK
@@ -90,7 +92,7 @@ The resolved release tag is included in the cache key, so a newly published rele
 ```yaml
 - uses: Suree33/gh-pr-todo-action@v1
   with:
-    version: v1.1.7
+    version: v1.3.0
     cache: false
 ```
 
@@ -98,7 +100,7 @@ The resolved release tag is included in the cache key, so a newly published rele
 
 - **`github-token`** — Token used by GitHub CLI. Defaults to `${{ github.token }}`.
 - **`pr-number`** — Pull request number, URL, or branch. Defaults to the `pull_request` event number.
-- **`version`** — `gh-pr-todo` release tag, such as `v1.1.7`. Empty means latest.
+- **`version`** — `gh-pr-todo` release tag, such as `v1.3.0`. Empty means latest.
 - **`cache`** — Cache the verified binary by resolved version and platform. Default: `true`.
 - **`repository`** — Target repository in `OWNER/REPO` format. Defaults to the workflow repository.
 - **`group-by`** — Group results by `file` or `type`.
