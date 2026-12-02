@@ -57,6 +57,42 @@ jobs:
           [[ "$RESOLVED_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]
           [[ "$EXIT_CODE" == "0" ]]
 
+  smoke-test:
+    name: Smoke test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - macos-latest
+          - windows-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # Stable merged PR owned by this project; it exercises the explicit
+      # cross-repository target without depending on a mutable open PR.
+      - name: Run action against a pull request
+        id: todo
+        uses: ./
+        with:
+          repository: Suree33/gh-pr-todo
+          pr-number: "147"
+          count: "true"
+          no-ci-fail: "true"
+
+      - name: Verify outputs
+        shell: bash
+        env:
+          TODO_COUNT: ${{ steps.todo.outputs.todo-count }}
+          RESOLVED_VERSION: ${{ steps.todo.outputs.version }}
+          EXIT_CODE: ${{ steps.todo.outputs.exit-code }}
+        run: |
+          [[ "$TODO_COUNT" =~ ^[0-9]+$ ]]
+          [[ "$RESOLVED_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]
+          [[ "$EXIT_CODE" == "0" ]]
+
   fixture-smoke-test:
     name: Fixture smoke (${{ matrix.os }}, ${{ matrix.fixture.name }})
     strategy:
