@@ -178,29 +178,38 @@ build_count_args() {
 extract_json_file_arg() {
   local value=""
   local present=false
-  local expect_value=false
+  local expect_json_value=false
+  local skip_flag_value=false
   local arg
 
   for arg in "${args[@]}"; do
-    if [[ "$expect_value" == true ]]; then
+    if [[ "$expect_json_value" == true ]]; then
       value="$arg"
-      expect_value=false
+      expect_json_value=false
+      continue
+    fi
+    if [[ "$skip_flag_value" == true ]]; then
+      skip_flag_value=false
       continue
     fi
     if [[ "$arg" == -- ]]; then
       break
     fi
-    if [[ "$arg" == --json-file ]]; then
-      present=true
-      expect_value=true
-      value=""
-      continue
-    fi
-    if [[ "$arg" == --json-file=* ]]; then
-      present=true
-      expect_value=false
-      value="${arg#*=}"
-    fi
+    case "$arg" in
+      --json-file)
+        present=true
+        expect_json_value=true
+        value=""
+        ;;
+      --json-file=*)
+        present=true
+        expect_json_value=false
+        value="${arg#*=}"
+        ;;
+      --repo | --group-by | --severity | --ignore | --ignore-path | -R)
+        skip_flag_value=true
+        ;;
+    esac
   done
 
   [[ "$present" == true ]] || return 1
