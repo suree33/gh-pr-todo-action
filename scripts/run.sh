@@ -186,8 +186,10 @@ shorthand_repo_consumes_value() {
     case "$ch" in
       c | h) ;;
       R)
-        ((i == ${#shorthand} - 1))
-        return
+        if ((i == ${#shorthand} - 1)); then
+          return 0
+        fi
+        return 1
         ;;
       *) return 1 ;;
     esac
