@@ -373,6 +373,16 @@ assert_eq "--json-file" "${args[-2]}" "JSON sidecar flag must be appended after 
 assert_output_value todo-count 3 "$consumed_terminator_output"
 assert_output_value exit-code 0 "$consumed_terminator_output"
 
+# A trailing value-taking flag remains dangling so the CLI's original parse error is preserved.
+reset_invocations
+dangling_value_output="$tmp_dir/dangling-value-output"
+INPUT_EXTRA_ARGS='--group-by' run_action "$dangling_value_output" >"$tmp_dir/dangling-value-stdout" 2>"$tmp_dir/dangling-value-stderr"
+assert_eq "1" "$(invocation_count)" "dangling value mode must invoke the binary once"
+mapfile -t args < <(args_for_invocation 1)
+assert_eq "--json-file" "${args[-3]}" "JSON sidecar flag must precede a trailing value-taking flag"
+assert_eq "--group-by" "${args[-1]}" "trailing value-taking flag must remain last"
+assert_output_value todo-count 3 "$dangling_value_output"
+
 # A scan that writes valid JSON and exits non-zero still propagates both the count and exit code.
 reset_invocations
 failing_stdout="$tmp_dir/failing-stdout"

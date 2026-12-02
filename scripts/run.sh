@@ -249,9 +249,10 @@ extract_json_file_arg() {
 insert_json_file_args() {
   local json_file="$1"
   local -a args_with_json_file=()
+  local -a final_args=()
   local inserted=false
   local skip_flag_value=false
-  local arg
+  local arg i
 
   for arg in "${args[@]}"; do
     if [[ "$skip_flag_value" == true ]]; then
@@ -269,7 +270,17 @@ insert_json_file_args() {
   done
 
   if [[ "$inserted" == false ]]; then
-    args_with_json_file+=(--json-file "$json_file")
+    if [[ "$skip_flag_value" == true ]]; then
+      for ((i = 0; i < ${#args_with_json_file[@]}; i++)); do
+        if ((i == ${#args_with_json_file[@]} - 1)); then
+          final_args+=(--json-file "$json_file")
+        fi
+        final_args+=("${args_with_json_file[i]}")
+      done
+      args_with_json_file=("${final_args[@]}")
+    else
+      args_with_json_file+=(--json-file "$json_file")
+    fi
   fi
   args=("${args_with_json_file[@]}")
 }
