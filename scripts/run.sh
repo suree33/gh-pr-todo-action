@@ -251,7 +251,7 @@ extract_json_count() {
       print value
       exit
     }
-  ' "$json_file" 2>/dev/null || true
+  ' <"$json_file" 2>/dev/null || true
 }
 
 write_outputs() {
