@@ -315,11 +315,12 @@ fi
 set +e
 "$binary" "${args[@]}" 2>&1 | tee "$output_file"
 exit_code="${PIPESTATUS[0]}"
+action_exit_code="$exit_code"
 set -e
 
 if [[ "$use_json_file" == true && "$has_requested_json_file" == true && -n "$requested_json_file" && -s "$json_output_file" ]]; then
   if ! cat "$json_output_file" >"$requested_json_file"; then
-    exit_code=1
+    action_exit_code=1
   fi
 fi
 
@@ -341,4 +342,4 @@ else
 fi
 
 write_outputs "$todo_count" "$exit_code"
-exit "$exit_code"
+exit "$action_exit_code"

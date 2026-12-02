@@ -313,6 +313,27 @@ assert_eq "1" "$(invocation_count)" "failed JSON report scan must invoke the bin
 assert_file_eq "$fake_json" "$stale_json" "failed scan must not replace an existing requested report"
 assert_output_value todo-count "" "$stale_output"
 
+# Values consumed by other flags are not mistaken for a requested JSON report path.
+reset_invocations
+ignore_pattern_json="$tmp_dir/ignore-pattern-output.json"
+ignore_pattern_output="$tmp_dir/ignore-pattern-output"
+INPUT_EXTRA_ARGS="--ignore-path --json-file=$ignore_pattern_json" run_action "$ignore_pattern_output" >"$tmp_dir/ignore-pattern-stdout" 2>"$tmp_dir/ignore-pattern-stderr"
+assert_eq "1" "$(invocation_count)" "ignore-path value case must invoke the binary once"
+[[ ! -e "$ignore_pattern_json" ]] || fail "ignore-path value must not be overwritten as a JSON report"
+assert_output_value todo-count 3 "$ignore_pattern_output"
+
+# A report copy failure fails the action while exit-code still reports the scanner's own status.
+reset_invocations
+missing_report="$tmp_dir/missing-parent/report.json"
+copy_failure_output="$tmp_dir/copy-failure-output"
+set +e
+INPUT_EXTRA_ARGS="--json-file $missing_report" run_action "$copy_failure_output" >"$tmp_dir/copy-failure-stdout" 2>"$tmp_dir/copy-failure-stderr"
+copy_failure_exit="$?"
+set -e
+assert_eq "1" "$copy_failure_exit" "report copy failure must fail the action"
+assert_output_value todo-count 3 "$copy_failure_output"
+assert_output_value exit-code 0 "$copy_failure_output"
+
 # The internal --json-file arguments must precede a flag terminator so the CLI still parses them.
 reset_invocations
 terminator_stdout="$tmp_dir/terminator-stdout"
