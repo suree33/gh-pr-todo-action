@@ -196,6 +196,14 @@ shorthand_repo_consumes_value() {
   return 1
 }
 
+flag_consumes_next_value() {
+  case "$1" in
+    --repo | --group-by | --severity | --ignore | --ignore-path) return 0 ;;
+  esac
+
+  shorthand_repo_consumes_value "$1"
+}
+
 extract_json_file_arg() {
   local value=""
   local present=false
@@ -216,7 +224,7 @@ extract_json_file_arg() {
     if [[ "$arg" == -- ]]; then
       break
     fi
-    if shorthand_repo_consumes_value "$arg"; then
+    if flag_consumes_next_value "$arg"; then
       skip_flag_value=true
       continue
     fi
@@ -231,9 +239,6 @@ extract_json_file_arg() {
         expect_json_value=false
         value="${arg#*=}"
         ;;
-      --repo | --group-by | --severity | --ignore | --ignore-path)
-        skip_flag_value=true
-        ;;
     esac
   done
 
@@ -245,12 +250,20 @@ insert_json_file_args() {
   local json_file="$1"
   local -a args_with_json_file=()
   local inserted=false
+  local skip_flag_value=false
   local arg
 
   for arg in "${args[@]}"; do
+    if [[ "$skip_flag_value" == true ]]; then
+      skip_flag_value=false
+      args_with_json_file+=("$arg")
+      continue
+    fi
     if [[ "$inserted" == false && "$arg" == -- ]]; then
       args_with_json_file+=(--json-file "$json_file")
       inserted=true
+    elif [[ "$inserted" == false ]] && flag_consumes_next_value "$arg"; then
+      skip_flag_value=true
     fi
     args_with_json_file+=("$arg")
   done

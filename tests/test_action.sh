@@ -362,6 +362,17 @@ assert_eq "--" "${args[-1]}" "flag terminator must remain last"
 assert_output_value todo-count 3 "$terminator_output"
 assert_output_value exit-code 0 "$terminator_output"
 
+# A -- consumed as another flag's value is not treated as the flag terminator.
+reset_invocations
+consumed_terminator_output="$tmp_dir/consumed-terminator-output"
+INPUT_EXTRA_ARGS='--ignore-path --' run_action "$consumed_terminator_output" >"$tmp_dir/consumed-terminator-stdout" 2>"$tmp_dir/consumed-terminator-stderr"
+assert_eq "1" "$(invocation_count)" "consumed terminator mode must invoke the binary once"
+mapfile -t args < <(args_for_invocation 1)
+assert_eq "--" "${args[-3]}" "consumed terminator must remain the ignore-path value"
+assert_eq "--json-file" "${args[-2]}" "JSON sidecar flag must be appended after a consumed terminator"
+assert_output_value todo-count 3 "$consumed_terminator_output"
+assert_output_value exit-code 0 "$consumed_terminator_output"
+
 # A scan that writes valid JSON and exits non-zero still propagates both the count and exit code.
 reset_invocations
 failing_stdout="$tmp_dir/failing-stdout"
