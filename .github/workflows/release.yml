@@ -15,12 +15,14 @@ jobs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
       major: ${{ steps.release.outputs.major }}
+      minor: ${{ steps.release.outputs.minor }}
     steps:
       - uses: googleapis/release-please-action@v5
         id: release
 
-  # Workflows reference the action as @v1, so point the major tag at each new release.
-  update-major-tag:
+  # Workflows reference the action as @v1 or @v1.1, so point both floating tags
+  # at each new release.
+  update-floating-tags:
     needs: release
     if: ${{ needs.release.outputs.release_created == 'true' }}
     runs-on: ubuntu-latest
@@ -31,7 +33,8 @@ jobs:
         with:
           ref: ${{ needs.release.outputs.tag_name }}
 
-      - name: Move major tag to the release
+      - name: Move the major and minor tags to the release
         env:
           MAJOR_TAG: v${{ needs.release.outputs.major }}
-        run: git push --force origin "HEAD:refs/tags/${MAJOR_TAG}"
+          MINOR_TAG: v${{ needs.release.outputs.major }}.${{ needs.release.outputs.minor }}
+        run: git push --force origin "HEAD:refs/tags/${MAJOR_TAG}" "HEAD:refs/tags/${MINOR_TAG}"
