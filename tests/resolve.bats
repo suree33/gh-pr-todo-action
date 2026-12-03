@@ -34,6 +34,21 @@ resolves() {
     "$(jq -r '.[] | select(.tag_name == "v2.0.0") | .assets[0].digest' "$FAKE_FIXTURES/releases-page-1.json")"
 }
 
+@test "caches by resolved version and platform unless cache is off" {
+  local value
+  for value in true yes on 1 ""; do
+    : >"$GITHUB_OUTPUT"
+    INPUT_CACHE="$value" resolve v2
+    assert_equal "cache: '$value' -> $status $(step_output cache-path)" \
+      "cache: '$value' -> 0 $RUNNER_TEMP/gh-pr-todo/v2.1.0/linux-amd64"
+  done
+  for value in false no off 0; do
+    : >"$GITHUB_OUTPUT"
+    INPUT_CACHE="$value" resolve v2
+    assert_equal "cache: '$value' -> $status $(step_output cache-path)" "cache: '$value' -> 0 "
+  done
+}
+
 @test "lowercases the release digest" {
   resolve v1.1.7
   assert_success

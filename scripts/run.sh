@@ -3,7 +3,7 @@
 # write the todo-count and exit-code outputs. Exits with the CLI's exit code.
 #
 # The binary is verified against EXPECTED_DIGEST before every use, whether it
-# was downloaded or restored from the cache at CACHE_PATH.
+# was downloaded or restored from the cache at CACHE_PATH (empty: no cache).
 set -Eeuo pipefail
 # shellcheck source=scripts/lib.sh
 source "${BASH_SOURCE[0]%/*}/lib.sh"
@@ -34,11 +34,10 @@ verify_binary() {
 
 # Set binary to a verified gh-pr-todo, reusing the cached one when it matches.
 install_binary() {
-  local dir="$work" name=gh-pr-todo
+  local dir="${CACHE_PATH:-$work}" name=gh-pr-todo
   local url="https://github.com/${REPO}/releases/download/${RESOLVED_VERSION}/${RESOLVED_ASSET}"
 
   [[ "$RESOLVED_PLATFORM" != windows-* ]] || name=gh-pr-todo.exe
-  ! is_true "${INPUT_CACHE:-true}" || dir="$CACHE_PATH"
   binary="${dir}/${name}"
   mkdir -p "$dir"
 

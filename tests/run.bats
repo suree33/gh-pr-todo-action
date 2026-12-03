@@ -296,8 +296,8 @@ RELEASES
   assert_output --partial "Error: failed to download https://github.com/Suree33/gh-pr-todo/releases/download/v2.0.0/linux-amd64"
 }
 
-@test "with cache off the binary is used once and removed" {
-  INPUT_CACHE=false run_action
+@test "without a cache path the binary is used once and removed" {
+  CACHE_PATH="" run_action
   assert_success
   assert_equal "$(call_count gh-pr-todo)" 1
   assert_equal "$(find "$RUNNER_TEMP" -mindepth 1)" ""
