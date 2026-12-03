@@ -6,6 +6,8 @@
 # given --no-ci-fail. FAKE_EXIT: fail before scanning (an API error, say).
 # FAKE_COUNT_OUTPUT: what --count prints instead of the number.
 # FAKE_FILES: the space-separated file names that --name-only prints.
+# FAKE_JSON_COMPACT=1: write JSON on one line, with "count" after a finding
+# whose text contains "count": 99.
 {
   printf 'gh-pr-todo'
   printf ' %q' "$@"
@@ -41,6 +43,10 @@ fi
 
 json() {
   local i
+  if [[ -n "${FAKE_JSON_COMPACT:-}" ]]; then
+    printf '{"todos":[{"comment":"// TODO \\"count\\": 99"}],"count":%d}\n' "$todos"
+    return
+  fi
   printf '{\n  "count": %d,\n  "todos": [' "$todos"
   for ((i = 1; i <= todos; i++)); do
     ((i == 1)) || printf ','

@@ -117,6 +117,12 @@ passes() {
   assert_equal "$(step_output exit-code)" 0
 }
 
+@test "todo-count is read by key, whatever the JSON layout or finding text" {
+  FAKE_JSON_COMPACT=1 FAKE_TODOS=6 run_action
+  assert_success
+  assert_equal "$(step_output todo-count)" 6
+}
+
 @test "the --json-file report goes before a -- terminator" {
   FAKE_TODOS=7 INPUT_EXTRA_ARGS='--ignore NOTE --' run_action
   assert_success

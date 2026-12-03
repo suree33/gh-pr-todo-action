@@ -136,10 +136,14 @@ read_args() {
   [[ -z "$pending" ]] || report_index=$((report_index - 1))
 }
 
-# The "count" field of the CLI's indented JSON report.
+# The "count" key of the CLI's JSON report, in any layout. Quotes inside a
+# JSON string are escaped (\"), so finding text never matches "count":.
 json_count() {
-  [[ -f "$1" ]] || return 0
-  awk '$1 == "\"count\":" && $2 ~ /^[0-9]+,$/ { sub(/,$/, "", $2); print $2; exit }' "$1" 2>/dev/null || true
+  local json re='"count"[[:space:]]*:[[:space:]]*([0-9]+)'
+  json="$(cat "$1" 2>/dev/null)" || return 0
+  if [[ "$json" =~ $re ]]; then
+    printf '%s\n' "${BASH_REMATCH[1]}"
+  fi
 }
 
 [[ -n "${INPUT_PR_NUMBER:-}" ]] || fail "PR number, URL, or branch is required"
