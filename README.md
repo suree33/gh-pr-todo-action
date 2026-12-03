@@ -159,8 +159,6 @@ Every downloaded or restored binary is checked against the SHA-256 digest return
 Tested GitHub-hosted runners:
 
 - `ubuntu-latest`
-- `macos-latest`
-- `windows-latest`
 
 Matching release assets are also supported on self-hosted Linux (`amd64`, `arm64`, `arm`, `386`), macOS (`amd64`, `arm64`), and Windows (`amd64`, `arm64`, `386`) runners.
 
