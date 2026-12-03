@@ -21,7 +21,7 @@ resolves() {
 @test "major range picks the newest stable release in that major" { resolves v2 v2.1.0; }
 @test "major range compares numerically and skips drafts and prereleases" { resolves v1 v1.10.0; }
 @test "minor range reads every page of releases" { resolves v1.3 v1.3.10; }
-@test "minor range with a single release" { resolves v2.0 v2.0.0; }
+@test "minor range resolves to its only release" { resolves v2.0 v2.0.0; }
 @test "exact tag resolves itself" { resolves v1.3.9 v1.3.9; }
 @test "exact prerelease tag resolves itself" { resolves v2.0.0-rc.1 v2.0.0-rc.1; }
 
@@ -37,19 +37,21 @@ resolves() {
 @test "lowercases the release digest" {
   resolve v1.1.7
   assert_success
-  assert_equal "$(step_output digest)" "sha256:$(printf 'abcdef0123456789%.0s' 1 2 3 4)"
+  assert_equal "$(step_output digest)" \
+    "$(jq -r '.[] | select(.tag_name == "v1.1.7") | .assets[0].digest | ascii_downcase' "$FAKE_FIXTURES"/releases-page-*.json)"
+  refute_regex "$(step_output digest)" '[A-F]'
 }
 
 @test "maps each supported host to its release asset" {
   while read -r os arch platform asset; do
     : >"$GITHUB_OUTPUT"
     FAKE_UNAME_S="$os" FAKE_UNAME_M="$arch" resolve latest
-    assert_success
-    assert_equal "$os $arch -> $(step_output platform) $(step_output asset)" "$os $arch -> $platform $asset"
+    assert_equal "$os $arch -> $status $(step_output platform) $(step_output asset)" "$os $arch -> 0 $platform $asset"
   done <<'HOSTS'
 Linux x86_64 linux-amd64 linux-amd64
 Linux aarch64 linux-arm64 linux-arm64
 Linux armv7l linux-arm linux-arm
+Linux armv6l linux-arm linux-arm
 Linux i686 linux-386 linux-386
 Darwin arm64 darwin-arm64 darwin-arm64
 Darwin x86_64 darwin-amd64 darwin-amd64
@@ -75,8 +77,8 @@ HOSTS
   local version
   for version in 1.3.0 v1.3.0- v1.x main LATEST " v1" v01 v1.03 v01.2.3 v2.0.0-; do
     resolve "$version"
-    assert_failure
-    assert_output --partial "version must be 'latest', an exact tag such as v2.0.0, a major range such as v2, or a minor range such as v2.0"
+    assert_equal "'$version': status $status, $(grep -c "version must be 'latest', an exact tag such as v2.0.0, a major range such as v2, or a minor range such as v2.0" <<<"$output") usage error" \
+      "'$version': status 1, 1 usage error"
   done
   assert_equal "$(call_count gh)" 0
 }

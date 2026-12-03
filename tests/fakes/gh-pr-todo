@@ -4,6 +4,7 @@
 # the CLI's precedence: --name-only, then --count, then --json, then text.
 # FAKE_CI_FAIL=1: the findings include error-level TODOs, so it exits 1 unless
 # given --no-ci-fail. FAKE_EXIT: fail before scanning (an API error, say).
+# FAKE_COUNT_OUTPUT: what --count prints instead of the number.
 {
   printf 'gh-pr-todo'
   printf ' %q' "$@"
@@ -49,7 +50,7 @@ json() {
 
 case "$mode" in
   name-only) printf 'src/file1.go\n' ;;
-  count) printf '%d\n' "$todos" ;;
+  count) printf '%s\n' "${FAKE_COUNT_OUTPUT:-$todos}" ;;
   json) json ;;
   text) printf 'Found %d TODO-style comment(s)\n' "$todos" ;;
 esac

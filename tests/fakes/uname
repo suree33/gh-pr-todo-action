@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Stands in for the runner's uname: -s prints $FAKE_UNAME_S and -m prints
+# $FAKE_UNAME_M, so tests choose the host OS and architecture.
 case "$1" in
   -s) printf '%s\n' "$FAKE_UNAME_S" ;;
   -m) printf '%s\n' "$FAKE_UNAME_M" ;;
