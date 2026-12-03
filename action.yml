@@ -17,7 +17,7 @@ inputs:
     required: false
     default: ""
   version:
-    description: gh-pr-todo release tag to download, such as v1.1.7. Leave empty for latest.
+    description: gh-pr-todo release to download. Accepts an exact tag such as v2.0.0, a major range such as v2, a minor range such as v2.0, or latest. Leave empty for the latest release.
     required: false
     default: ""
   cache:

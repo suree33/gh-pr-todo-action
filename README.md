@@ -25,7 +25,6 @@ jobs:
       - id: todo
         uses: Suree33/gh-pr-todo-action@v1
         with:
-          version: v1.3.0
           no-ci-fail: true
 
       - name: Show TODO count
@@ -35,6 +34,38 @@ jobs:
 On `pull_request` workflows, the action automatically uses `github.event.pull_request.number` and `github.repository`. No checkout step is required.
 
 Use a fixed `gh-pr-todo` version for reproducible results.
+
+## Version Selection
+
+`version` accepts a release line, an exact release, or `latest`:
+
+| Value           | Resolves to                                     |
+| --------------- | ----------------------------------------------- |
+| empty, `latest` | newest `gh-pr-todo` release, whichever major    |
+| `v2`            | highest stable `v2.*.*` release                 |
+| `v1`            | highest stable `v1.*.*` release                 |
+| `v1.3`          | highest stable `v1.3.*` release                 |
+| `v1.3.0`        | that exact release                              |
+
+Ranges are opt-in pins: `version: v2` stays on the `gh-pr-todo` 2.x line while picking up patches, so a future `gh-pr-todo` 3.0.0 will not reach it. Ranges only consider published releases, skip drafts and prereleases, and compare versions numerically: `v1.10.0` is newer than `v1.9.0`. The resolved exact tag is exposed as the `version` output and used as the cache key, so a new patch release in the range downloads a new binary instead of reusing the old one.
+
+`gh-pr-todo` 2.0.0 stopped reading the PR head revision's config by default, so a pull request can no longer loosen the checks that apply to it. `version: v2` keeps the action on that line; pass `extra-args: --use-head-config` if you want head config to win again.
+
+The `gh-pr-todo` 1.x line still reads head config and rejects `--use-head-config` (`unknown flag`), so only pin it deliberately:
+
+```yaml
+- uses: Suree33/gh-pr-todo-action@v1
+  with:
+    version: v1
+```
+
+Pin an exact tag when you want identical tool behavior over time:
+
+```yaml
+- uses: Suree33/gh-pr-todo-action@v1
+  with:
+    version: v2.0.0
+```
 
 ## Other Events and Repositories
 
@@ -79,13 +110,15 @@ Severity values are `notice`, `warning`, and `error`. The value uses the `LEVEL=
 
 ## Track the Latest Release
 
-Leave `version` empty to resolve the latest `gh-pr-todo` release:
+Leaving `version` empty resolves the newest `gh-pr-todo` release, whichever major it belongs to. `version: latest` is the explicit spelling:
 
 ```yaml
 - uses: Suree33/gh-pr-todo-action@v1
+  with:
+    version: latest
 ```
 
-The resolved release tag is included in the cache key, so a newly published release does not reuse an older `latest` binary. Pinning a version is still recommended for reproducibility.
+The resolved tag is part of the cache key, so a newly published release does not reuse an older binary, but the `gh-pr-todo` major can change under you — pin a range such as `v2` or an exact tag when that matters.
 
 ## Disable Caching
 
@@ -100,7 +133,7 @@ The resolved release tag is included in the cache key, so a newly published rele
 
 - **`github-token`** — Token used by GitHub CLI. Defaults to `${{ github.token }}`.
 - **`pr-number`** — Pull request number, URL, or branch. Defaults to the `pull_request` event number.
-- **`version`** — `gh-pr-todo` release tag, such as `v1.3.0`. Empty means latest.
+- **`version`** — `gh-pr-todo` release to download: an exact tag such as `v2.0.0`, a major range such as `v2`, a minor range such as `v2.0`, or `latest`. Empty means the latest release.
 - **`cache`** — Cache the verified binary by resolved version and platform. Default: `true`.
 - **`repository`** — Target repository in `OWNER/REPO` format. Defaults to the workflow repository.
 - **`group-by`** — Group results by `file` or `type`.
