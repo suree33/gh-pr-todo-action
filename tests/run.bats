@@ -246,6 +246,13 @@ v1.2.0 2
 RELEASES
 }
 
+@test "prerelease tags at or above v1.3 use a single scan" {
+  RESOLVED_VERSION=v2.1.0-rc.1 FAKE_TODOS=4 run_action
+  assert_success
+  assert_equal "$(step_output todo-count)" 4
+  assert_equal "$(call_count gh-pr-todo)" 1
+}
+
 # --- binary download, verification and cache ----------------------------------
 
 @test "downloads the release asset into the cache and runs it" {

@@ -95,7 +95,7 @@ build_args() {
 
 # gh-pr-todo v1.3.0 added --json-file.
 supports_json_file() {
-  [[ "$RESOLVED_VERSION" =~ $STABLE_TAG_PATTERN ]] || return 1
+  [[ "$RESOLVED_VERSION" =~ $TAG_PATTERN ]] || return 1
   ((BASH_REMATCH[1] > 1 || (BASH_REMATCH[1] == 1 && BASH_REMATCH[2] >= 3)))
 }
 

@@ -6,6 +6,7 @@ set -Eeuo pipefail
 # shellcheck source=scripts/lib.sh
 source "${BASH_SOURCE[0]%/*}/lib.sh"
 
+STABLE_TAG_PATTERN="^v${VERSION_PART}\\.${VERSION_PART}\\.${VERSION_PART}\$"
 MAJOR_PATTERN="^v${VERSION_PART}\$"
 MINOR_PATTERN="^v${VERSION_PART}\\.${VERSION_PART}\$"
 
