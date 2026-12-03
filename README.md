@@ -34,11 +34,7 @@ jobs:
 
 On `pull_request` workflows, the action automatically uses `github.event.pull_request.number` and `github.repository`. No checkout step is required.
 
-Use a fixed `gh-pr-todo` version for reproducible results. Reference the action itself through a floating tag, or pin it when you need an exact copy:
-
-- `@v1` follows the latest 1.x release.
-- `@v1.1` follows patch releases of 1.1 only.
-- `@v1.1.0` or a full commit SHA stays fixed.
+Use a fixed `gh-pr-todo` version for reproducible results.
 
 ## Other Events and Repositories
 
