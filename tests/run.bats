@@ -64,6 +64,13 @@ passes() {
   assert_regex "$(cli_call)" ' --ignore-path vendor/\\\*\\\* \\"two words\\" --json-file '
 }
 
+@test "whitespace-only extra-args add no arguments" {
+  INPUT_EXTRA_ARGS=$' \n ' run_action
+  assert_success
+  assert_regex "$(cli_call)" '^gh-pr-todo 42 --repo owner/repo --json-file [^ ]+$'
+  assert_equal "$(step_output exit-code)" 0
+}
+
 @test "fails without a PR number" {
   INPUT_PR_NUMBER="" run_action
   assert_failure
@@ -246,8 +253,7 @@ passes() {
   INPUT_CACHE=false run_action
   assert_success
   assert_equal "$(call_count gh-pr-todo)" 1
-  assert [ ! -e "$CACHE_PATH" ]
-  assert_equal "$(find "$TMPDIR" -mindepth 1)" ""
+  assert_equal "$(find "$RUNNER_TEMP" -mindepth 1)" ""
 }
 
 @test "Windows releases install gh-pr-todo.exe" {

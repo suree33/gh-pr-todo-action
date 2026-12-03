@@ -72,7 +72,7 @@ append_extra_args() {
   local extra_args=()
   [[ -n "${INPUT_EXTRA_ARGS:-}" ]] || return 0
   read -r -a extra_args <<<"$INPUT_EXTRA_ARGS"
-  args+=("${extra_args[@]}")
+  args+=(${extra_args[@]+"${extra_args[@]}"})
 }
 
 # Set args to the CLI argv: "scan" is the user's scan; "count" is the
@@ -147,8 +147,9 @@ json_count() {
 
 [[ -n "${INPUT_PR_NUMBER:-}" ]] || fail "PR number, URL, or branch is required"
 
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+# Under RUNNER_TEMP, which the runner empties after the job, so an early exit
+# needs no trap to clean up.
+work="$(mktemp -d "${RUNNER_TEMP}/gh-pr-todo.XXXXXX")"
 install_binary
 
 build_args scan
@@ -179,4 +180,5 @@ fi
   printf 'todo-count=%s\n' "$todo_count"
   printf 'exit-code=%s\n' "$status"
 } >>"$GITHUB_OUTPUT"
+rm -rf "$work"
 exit "$status"
