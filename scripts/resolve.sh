@@ -30,24 +30,26 @@ detect_platform() {
 }
 
 # Print the newest stable (non-draft, non-prerelease) release in the range $1
-# (vMAJOR or vMAJOR.MINOR), comparing each version part numerically.
+# (vMAJOR or vMAJOR.MINOR), comparing each version part numerically. Pure bash:
+# on Windows, `sort` can resolve to System32's sort.exe, which has no -k.
 resolve_range() {
-  local range="$1" tags tag newest
+  local range="$1" tags tag newest="" minor patch best_minor=0 best_patch=0
 
   # gh applies --jq per page, so this is one tag per line across all pages.
   tags="$(gh api --paginate "repos/${REPO}/releases?per_page=100" \
     --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name')" ||
     fail "failed to list gh-pr-todo releases"
 
-  newest="$(
-    while IFS= read -r tag; do
-      if [[ "$tag" =~ $STABLE_TAG_PATTERN && "$tag" == "$range".* ]]; then
-        printf '%s\n' "${tag#v}"
-      fi
-    done <<<"$tags" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1
-  )"
+  # Every tag in the range has the same major, so minor and patch decide.
+  while IFS= read -r tag; do
+    [[ "$tag" =~ $STABLE_TAG_PATTERN && "$tag" == "$range".* ]] || continue
+    minor="${BASH_REMATCH[2]}" patch="${BASH_REMATCH[3]}"
+    if [[ -z "$newest" ]] || ((minor > best_minor || (minor == best_minor && patch > best_patch))); then
+      newest="$tag" best_minor="$minor" best_patch="$patch"
+    fi
+  done <<<"$tags"
   [[ -n "$newest" ]] || fail "no stable gh-pr-todo release matches ${range}"
-  printf 'v%s\n' "$newest"
+  printf '%s\n' "$newest"
 }
 
 platform="$(detect_platform)"
