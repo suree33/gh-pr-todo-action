@@ -1,0 +1,37 @@
+{
+  "release-type": "simple",
+  "include-component-in-tag": false,
+  "changelog-sections": [
+    {
+      "type": "feat",
+      "section": "Features"
+    },
+    {
+      "type": "fix",
+      "section": "Bug Fixes"
+    },
+    {
+      "type": "perf",
+      "section": "Performance Improvements"
+    },
+    {
+      "type": "refactor",
+      "section": "Refactoring"
+    },
+    {
+      "type": "chore",
+      "section": "Miscellaneous Chores"
+    },
+    {
+      "type": "ci",
+      "section": "Miscellaneous Chores"
+    },
+    {
+      "type": "build",
+      "section": "Miscellaneous Chores"
+    }
+  ],
+  "packages": {
+    ".": {}
+  }
+}
