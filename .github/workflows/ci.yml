@@ -49,13 +49,82 @@ jobs:
       - name: Verify event-derived outputs
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
           TODO_COUNT: ${{ steps.todo.outputs.todo-count }}
           RESOLVED_VERSION: ${{ steps.todo.outputs.version }}
           EXIT_CODE: ${{ steps.todo.outputs.exit-code }}
         run: |
           [[ "$TODO_COUNT" =~ ^[0-9]+$ ]]
-          [[ "$RESOLVED_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]
+          # An empty version still resolves the newest release, on any major.
+          [[ "$RESOLVED_VERSION" == "$(gh api repos/Suree33/gh-pr-todo/releases/latest --jq .tag_name)" ]]
           [[ "$EXIT_CODE" == "0" ]]
+
+  version-range-test:
+    name: Version ranges
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Resolve ranges against the live gh-pr-todo release list
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest_tag() {
+            gh api repos/Suree33/gh-pr-todo/releases/latest --jq .tag_name
+          }
+
+          # Independent expectation: newest stable tag in a line, computed with
+          # numeric sort instead of the script's own comparison.
+          max_stable() {
+            local range="$1"
+            gh api --paginate "repos/Suree33/gh-pr-todo/releases?per_page=100" \
+              --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' |
+              grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' |
+              grep -E "^v${range//./\\.}\\." |
+              sed 's/^v//' |
+              sort -t. -k1,1n -k2,2n -k3,3n |
+              tail -1
+          }
+
+          check() {
+            local requested="$1" expected="$2" output_file resolved
+            output_file="$(mktemp)"
+            GITHUB_OUTPUT="$output_file" INPUT_VERSION="$requested" bash scripts/resolve.sh
+            resolved="$(sed -n 's/^version=//p' "$output_file")"
+            rm -f "$output_file"
+            printf "version='%s' resolved %s, expected %s\n" "$requested" "$resolved" "$expected"
+            [[ "$resolved" == "$expected" ]]
+          }
+
+          check "" "$(latest_tag)"
+          check "latest" "$(latest_tag)"
+          check "v2" "v$(max_stable 2)"
+          check "v1" "v$(max_stable 1)"
+          check "v1.3" "v$(max_stable 1.3)"
+
+      # Exercises the explicit `latest` alias end to end, including the binary
+      # download; the smoke matrix covers the empty default.
+      - name: Run the action against the latest gh-pr-todo release
+        id: todo
+        uses: ./
+        with:
+          repository: Suree33/gh-pr-todo
+          pr-number: "147"
+          version: latest
+          count: "true"
+          no-ci-fail: "true"
+
+      - name: Verify latest matches the newest release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TODO_COUNT: ${{ steps.todo.outputs.todo-count }}
+          RESOLVED_VERSION: ${{ steps.todo.outputs.version }}
+        run: |
+          [[ "$TODO_COUNT" =~ ^[0-9]+$ ]]
+          [[ "$RESOLVED_VERSION" == "$(gh api repos/Suree33/gh-pr-todo/releases/latest --jq .tag_name)" ]]
 
   smoke-test:
     name: Smoke test (${{ matrix.os }})
