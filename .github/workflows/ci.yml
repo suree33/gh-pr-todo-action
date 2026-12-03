@@ -32,13 +32,26 @@ jobs:
       - uses: taiki-e/install-action@v2.90.10
         with:
           tool: shellcheck@0.11.0,shfmt@3.14.1,zizmor@1.33.1
+      # install-action has no actionlint, so fetch the release and check it
+      # against the SHA-256 that rhysd/actionlint publishes for it.
+      - name: Install actionlint
+        env:
+          VERSION: 1.7.12
+          SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          archive="actionlint_${VERSION}_linux_amd64.tar.gz"
+          curl --proto '=https' --tlsv1.2 -fsSLo "$RUNNER_TEMP/$archive" \
+            "https://github.com/rhysd/actionlint/releases/download/v${VERSION}/${archive}"
+          printf '%s  %s\n' "$SHA256" "$RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" actionlint
+          printf '%s\n' "$RUNNER_TEMP" >>"$GITHUB_PATH"
       - name: ShellCheck
         run: shellcheck scripts/*.sh tests/*.bash tests/*.bats tests/fakes/*
       - name: shfmt
         run: shfmt --diff .
       # actionlint 1.7.12 predates `uses: $/` (rhysd/actionlint#711).
       - name: actionlint
-        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -ignore 'specifying action "\$/" in invalid format'
+        run: actionlint -ignore 'specifying action "\$/" in invalid format'
       - name: zizmor
         env:
           GH_TOKEN: ${{ github.token }}
@@ -68,6 +81,9 @@ jobs:
         if: runner.os != 'Windows'
         run: tests/lib/bats-core/bin/bats tests
 
+      # `uses: $/` is this repository's own action.yml at the commit under
+      # test: GitHub's replacement for `./`, which `gh actions-lock` cannot
+      # lock and zizmor flags. actionlint 1.7.12 rejects it (see Lint).
       # Suree33/gh-pr-todo#201 is merged and adds exactly one FIXME, so a
       # pinned release gives exact, stable outputs.
       - name: Scan a fixed PR with a pinned release
@@ -77,6 +93,17 @@ jobs:
           repository: Suree33/gh-pr-todo
           pr-number: "201"
           version: v2.0.0
+          no-ci-fail: "true"
+
+      # Ranges pick the newest release with resolve.sh's own comparison; on
+      # Windows this proves it needs no `sort`, which may be System32's.
+      - name: Scan with a minor range
+        id: range
+        uses: $/
+        with:
+          repository: Suree33/gh-pr-todo
+          pr-number: "201"
+          version: v2.0
           no-ci-fail: "true"
 
       - name: Fail on error-level TODOs (pre-v1.3 release, no cache)
@@ -112,6 +139,8 @@ jobs:
       - name: Check outputs
         env:
           EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+          RANGE: ${{ steps.range.outputs.version }}
           PINNED: ${{ steps.pinned.outputs.version }} ${{ steps.pinned.outputs.todo-count }} ${{ steps.pinned.outputs.exit-code }}
           FAILING: ${{ steps.failing.outcome }} ${{ steps.failing.outputs.version }} ${{ steps.failing.outputs.todo-count }} ${{ steps.failing.outputs.exit-code }}
           EVENT_COUNT: ${{ steps.event.outputs.todo-count }}
@@ -127,6 +156,10 @@ jobs:
             fi
           }
           expect "pinned release" "$PINNED" "v2\.0\.0 1 0"
+          # The newest v2.0.x, found independently through GraphQL and jq.
+          newest="$(gh release list --repo Suree33/gh-pr-todo --exclude-drafts --exclude-pre-releases --limit 1000 \
+            --json tagName --jq '[.[].tagName | select(test("^v2\\.0\\.[0-9]+$"))] | max_by(ltrimstr("v") | split(".") | map(tonumber))')"
+          expect "minor range" "$RANGE" "${newest//./\\.}"
           expect "failing scan" "$FAILING" "failure v1\.2\.0 1 1"
           if [[ "$EVENT_NAME" == pull_request ]]; then
             expect "event defaults" "$EVENT_COUNT $EVENT_EXIT" "[0-9]+ 0"
