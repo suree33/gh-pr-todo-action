@@ -159,10 +159,35 @@ Every downloaded or restored binary is checked against the SHA-256 digest return
 Tested GitHub-hosted runners:
 
 - `ubuntu-latest`
+- `windows-latest`
+- `macos-latest`
 
 Matching release assets are also supported on self-hosted Linux (`amd64`, `arm64`, `arm`, `386`), macOS (`amd64`, `arm64`), and Windows (`amd64`, `arm64`, `386`) runners.
 
 The runner must provide Bash, GitHub CLI, curl, and either `sha256sum` or `shasum`. These are available on the tested GitHub-hosted runners.
+
+## Development
+
+The tests use [bats-core](https://github.com/bats-core/bats-core), vendored as git submodules under `tests/lib`. Fetch them once:
+
+```sh
+git submodule update --init
+```
+
+Run the suite:
+
+```sh
+tests/lib/bats-core/bin/bats tests
+```
+
+macOS runners ship Bash 3.2, so CI also runs the suite under it. To do the same locally:
+
+```sh
+docker build -t bats-bash-3.2 tests/bash-3.2
+docker run --rm -v "$PWD:/src:ro" bats-bash-3.2
+```
+
+CI lints with ShellCheck, shfmt (settings in `.editorconfig`), actionlint and zizmor. Workflow actions are locked in `.github/workflows/actions.lock`; after changing a `uses:` line, run [`gh actions-lock`](https://github.com/github/gh-actions-lock) to update it.
 
 ## License
 
