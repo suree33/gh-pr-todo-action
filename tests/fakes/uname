@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+case "$1" in
+  -s) printf '%s\n' "$FAKE_UNAME_S" ;;
+  -m) printf '%s\n' "$FAKE_UNAME_M" ;;
+  *) exit 2 ;;
+esac

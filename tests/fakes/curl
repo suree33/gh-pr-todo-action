@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Stands in for the release download: writes $FAKE_RELEASE_ASSET to --output
+# without its executable bit, as a real download would.
+printf 'curl %s\n' "${!#}" >>"$FAKE_LOG"
+if [[ -n "${FAKE_CURL_FAIL:-}" ]]; then
+  printf 'curl: (22) The requested URL returned error: 404\n' >&2
+  exit 22
+fi
+while (($#)); do
+  if [[ "$1" == --output ]]; then
+    cat "$FAKE_RELEASE_ASSET" >"$2"
+    exit
+  fi
+  shift
+done
+exit 2

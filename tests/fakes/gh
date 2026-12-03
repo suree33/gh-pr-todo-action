@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Serves `gh api` from tests/fixtures/releases-page-*.json, applying the
+# caller's real --jq filter with jq so filter bugs surface in tests.
+set -euo pipefail
+printf 'gh %s\n' "$*" >>"$FAKE_LOG"
+
+endpoint="" filter="." paginate=false
+while (($#)); do
+  case "$1" in
+    api) ;;
+    --paginate) paginate=true ;;
+    --jq | -q) filter="$2" && shift ;;
+    *) endpoint="$1" ;;
+  esac
+  shift
+done
+
+# FAKE_GH_FAIL is a glob: the endpoints that answer with a server error.
+# shellcheck disable=SC2053
+if [[ -n "${FAKE_GH_FAIL:-}" && "$endpoint" == $FAKE_GH_FAIL ]]; then
+  printf 'gh: Server Error (HTTP 502)\n' >&2
+  exit 1
+fi
+
+pages() {
+  local page
+  for page in "$FAKE_FIXTURES"/releases-page-*.json; do
+    cat "$page"
+    [[ "$paginate" == true ]] || break
+  done
+}
+
+case "$endpoint" in
+  */releases\?per_page=100)
+    pages | jq -r "$filter"
+    ;;
+  */releases/latest)
+    paginate=true
+    pages | jq -s 'add | map(select(.draft == false and .prerelease == false)) | first' | jq -r "$filter"
+    ;;
+  */releases/tags/*)
+    tag="${endpoint##*/}"
+    release="$(paginate=true && pages | jq -s --arg tag "$tag" 'add | map(select(.tag_name == $tag)) | first')"
+    if [[ "$release" == null ]]; then
+      printf 'gh: Not Found (HTTP 404)\n' >&2
+      exit 1
+    fi
+    jq -r "$filter" <<<"$release"
+    ;;
+  *)
+    printf 'fake gh: unexpected endpoint %s\n' "$endpoint" >&2
+    exit 1
+    ;;
+esac
