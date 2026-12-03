@@ -64,6 +64,12 @@ passes() {
   assert_regex "$(cli_call)" ' --ignore-path vendor/\\\*\\\* \\"two words\\" --json-file '
 }
 
+@test "extra-args may span several lines" {
+  INPUT_EXTRA_ARGS=$'--ignore-path vendor/**\n--use-head-config' run_action
+  assert_success
+  assert_regex "$(cli_call)" ' --use-head-config '
+}
+
 @test "whitespace-only extra-args add no arguments" {
   INPUT_EXTRA_ARGS=$' \n ' run_action
   assert_success

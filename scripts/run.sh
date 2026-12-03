@@ -70,8 +70,7 @@ add_bool_flag() {
 
 append_extra_args() {
   local extra_args=()
-  [[ -n "${INPUT_EXTRA_ARGS:-}" ]] || return 0
-  read -r -a extra_args <<<"$INPUT_EXTRA_ARGS"
+  read -r -d '' -a extra_args <<<"${INPUT_EXTRA_ARGS:-}" || true
   args+=(${extra_args[@]+"${extra_args[@]}"})
 }
 
