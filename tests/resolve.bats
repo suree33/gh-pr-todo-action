@@ -90,7 +90,7 @@ HOSTS
 
 @test "rejects malformed versions before calling the API" {
   local version
-  for version in 1.3.0 v1.3.0- v1.x main LATEST " v1" v01 v1.03 v01.2.3 v2.0.0-; do
+  for version in 1.3.0 v1.3.0- v1.x main LATEST " v1" v01 v1.03 v01.2.3 v2.0.0- v1.2.3.4; do
     resolve "$version"
     assert_equal "'$version': status $status, $(grep -c "version must be 'latest', an exact tag such as v2.0.0, a major range such as v2, or a minor range such as v2.0" <<<"$output") usage error" \
       "'$version': status 1, 1 usage error"
