@@ -6,11 +6,11 @@
 
 REPO="Suree33/gh-pr-todo"
 
-# Release tags: vMAJOR.MINOR.PATCH with an optional suffix. Numbers are
-# canonical (no leading zeros), so v01 or v1.03 fail before any API call.
-NUMBER='(0|[1-9][0-9]*)'
-TAG_PATTERN="^v${NUMBER}\\.${NUMBER}\\.${NUMBER}([.-][0-9A-Za-z.-]+)?\$"
-STABLE_TAG_PATTERN="^v${NUMBER}\\.${NUMBER}\\.${NUMBER}\$"
+# Release tags: vMAJOR.MINOR.PATCH with an optional suffix. Each VERSION_PART
+# is canonical (no leading zeros), so v01 or v1.03 fail before any API call.
+VERSION_PART='(0|[1-9][0-9]*)'
+TAG_PATTERN="^v${VERSION_PART}\\.${VERSION_PART}\\.${VERSION_PART}([.-][0-9A-Za-z.-]+)?\$"
+STABLE_TAG_PATTERN="^v${VERSION_PART}\\.${VERSION_PART}\\.${VERSION_PART}\$"
 
 fail() {
   printf 'Error: %s\n' "$*" >&2

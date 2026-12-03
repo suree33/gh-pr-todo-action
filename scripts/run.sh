@@ -96,7 +96,7 @@ build_args() {
 }
 
 # gh-pr-todo v1.3.0 added --json-file.
-writes_json_file() {
+supports_json_file() {
   [[ "$RESOLVED_VERSION" =~ $STABLE_TAG_PATTERN ]] || return 1
   ((BASH_REMATCH[1] > 1 || (BASH_REMATCH[1] == 1 && BASH_REMATCH[2] >= 3)))
 }
@@ -110,10 +110,10 @@ takes_value() {
   [[ "$1" =~ ^-[ch]*R$ ]]
 }
 
-# Print the index in args where --json-file must go: before a -- terminator,
-# before a trailing flag still missing its value (so the CLI reports that
-# flag), or at the end. Fails when the user passed --json-file themselves.
-sidecar_index() {
+# Print the index in args where our --json-file report flag must go: before a
+# -- terminator, before a trailing flag still missing its value (so the CLI
+# reports that flag), or at the end. Fails when the user passed --json-file.
+report_flag_index() {
   local i=0 arg pending=false
 
   for arg in "${args[@]}"; do
@@ -153,7 +153,7 @@ install_binary
 
 build_args scan
 report=""
-if writes_json_file && index="$(sidecar_index)"; then
+if supports_json_file && index="$(report_flag_index)"; then
   report="$work/report.json"
   args=("${args[@]:0:index}" --json-file "$report" "${args[@]:index}")
 fi

@@ -5,8 +5,8 @@ set -Eeuo pipefail
 # shellcheck source=scripts/lib.sh
 source "${BASH_SOURCE[0]%/*}/lib.sh"
 
-MAJOR_PATTERN="^v${NUMBER}\$"
-MINOR_PATTERN="^v${NUMBER}\\.${NUMBER}\$"
+MAJOR_PATTERN="^v${VERSION_PART}\$"
+MINOR_PATTERN="^v${VERSION_PART}\\.${VERSION_PART}\$"
 
 detect_platform() {
   local os arch
