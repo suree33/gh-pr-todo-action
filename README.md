@@ -111,6 +111,8 @@ The resolved release tag is included in the cache key, so a newly published rele
 - **`no-ci-fail`** — Pass `--no-ci-fail`. Default: `false`.
 - **`extra-args`** — Additional whitespace-separated arguments. Shell quoting inside this string is not interpreted.
 
+With `gh-pr-todo` v2.0.0 or newer, pass `extra-args: --use-head-config` to let the PR head revision's remote config take precedence over the base revision's; by default head config is ignored so a PR cannot loosen its own checks.
+
 ## Outputs
 
 - **`todo-count`** — Number of TODOs reported by `gh-pr-todo` when available.
