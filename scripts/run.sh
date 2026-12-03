@@ -1,361 +1,182 @@
 #!/usr/bin/env bash
+# Install the resolved gh-pr-todo release, run it with the action's inputs, and
+# write the todo-count and exit-code outputs. Exits with the CLI's exit code.
+#
+# The binary is verified against EXPECTED_DIGEST before every use, whether it
+# was downloaded or restored from the cache at CACHE_PATH.
 set -Eeuo pipefail
+# shellcheck source=scripts/lib.sh
+source "${BASH_SOURCE[0]%/*}/lib.sh"
 
-REPO="Suree33/gh-pr-todo"
-RELEASES_URL="https://github.com/${REPO}/releases/download"
-temporary_paths=()
-
-# Invoked by the EXIT trap below.
-# shellcheck disable=SC2317,SC2329
-cleanup() {
-  local path
-  for path in "${temporary_paths[@]}"; do
-    rm -rf "$path"
-  done
-}
-trap cleanup EXIT
-
-fail() {
-  printf 'Error: %s\n' "$*" >&2
-  exit 1
-}
-
-is_true() {
-  case "$1" in
-    true | TRUE | True | 1 | yes | YES | Yes | y | Y | on | ON | On) return 0 ;;
-    *) return 1 ;;
-  esac
-}
-
-supports_json_file_output() {
-  local version="$1"
-  local major minor
-
-  if [[ ! "$version" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
-    return 1
-  fi
-
-  major=$((10#${BASH_REMATCH[1]}))
-  minor=$((10#${BASH_REMATCH[2]}))
-
-  ((major > 1 || (major == 1 && minor >= 3)))
-}
-
-sha256_file() {
-  local path="$1"
-  local hash_output
-
+sha256_of() {
+  local hash
   if command -v sha256sum >/dev/null 2>&1; then
-    hash_output="$(sha256sum "$path")"
+    hash="$(sha256sum "$1")"
   elif command -v shasum >/dev/null 2>&1; then
-    hash_output="$(shasum -a 256 "$path")"
+    hash="$(shasum -a 256 "$1")"
   else
     fail "sha256sum or shasum is required"
   fi
-
-  if [[ "$hash_output" =~ ([0-9a-fA-F]{64}) ]]; then
-    printf '%s\n' "${BASH_REMATCH[1]}"
-    return
-  fi
-
-  fail "could not parse SHA-256 output"
+  # Not just the first field: GNU sha256sum prefixes the line with a backslash
+  # when the path contains one, as Windows paths like D:\a\_temp do.
+  [[ "$hash" =~ ([0-9a-fA-F]{64}) ]] || fail "could not parse SHA-256 output"
+  printf '%s\n' "${BASH_REMATCH[1]}"
 }
 
 verify_binary() {
-  local path="$1"
-  local expected="${EXPECTED_DIGEST#sha256:}"
-  local actual
-
-  actual="$(sha256_file "$path")"
+  local expected="${EXPECTED_DIGEST#sha256:}" actual
+  actual="$(sha256_of "$1")"
   if [[ "$actual" != "$expected" ]]; then
-    printf 'SHA-256 mismatch for %s\nExpected: %s\nActual:   %s\n' "$path" "$expected" "$actual" >&2
+    printf 'SHA-256 mismatch for %s\nExpected: %s\nActual:   %s\n' "$1" "$expected" "$actual" >&2
     return 1
   fi
 }
 
-download_binary() {
-  local dest="$1"
-  local download_path="${dest}.download.$$"
-  local url="${RELEASES_URL}/${RESOLVED_VERSION}/${RESOLVED_ASSET}"
+# Set binary to a verified gh-pr-todo, reusing the cached one when it matches.
+install_binary() {
+  local dir="$work" name=gh-pr-todo
+  local url="https://github.com/${REPO}/releases/download/${RESOLVED_VERSION}/${RESOLVED_ASSET}"
 
-  temporary_paths+=("$download_path")
-  printf 'Downloading gh-pr-todo %s (%s)...\n' "$RESOLVED_VERSION" "$RESOLVED_PLATFORM" >&2
-  curl --proto '=https' --tlsv1.2 --silent --show-error --location --fail --output "$download_path" "$url" || fail "failed to download ${url}"
-  verify_binary "$download_path" || fail "downloaded binary failed integrity verification"
-  chmod +x "$download_path"
-  mv "$download_path" "$dest"
-}
+  [[ "$RESOLVED_PLATFORM" != windows-* ]] || name=gh-pr-todo.exe
+  ! is_true "${INPUT_CACHE:-true}" || dir="$CACHE_PATH"
+  binary="${dir}/${name}"
+  mkdir -p "$dir"
 
-prepare_binary() {
-  local binary_name=gh-pr-todo
-  local cache_path
-
-  if [[ "$RESOLVED_PLATFORM" == windows-* ]]; then
-    binary_name=gh-pr-todo.exe
-  fi
-
-  if is_true "${INPUT_CACHE:-true}"; then
-    cache_path="${CACHE_PATH:-${RUNNER_TEMP:-/tmp}/gh-pr-todo/${RESOLVED_VERSION}/${RESOLVED_PLATFORM}}"
-    mkdir -p "$cache_path"
-    binary="${cache_path}/${binary_name}"
-
-    if [[ -f "$binary" ]]; then
-      if verify_binary "$binary"; then
-        chmod +x "$binary"
-        printf 'Using verified cached gh-pr-todo %s (%s)\n' "$RESOLVED_VERSION" "$RESOLVED_PLATFORM" >&2
-        return
-      fi
-      printf 'Discarding cached binary with an invalid digest\n' >&2
-      rm -f "$binary"
+  if [[ -f "$binary" ]]; then
+    if verify_binary "$binary"; then
+      chmod +x "$binary"
+      printf 'Using verified cached gh-pr-todo %s (%s)\n' "$RESOLVED_VERSION" "$RESOLVED_PLATFORM" >&2
+      return
     fi
-
-    download_binary "$binary"
-    return
+    printf 'Discarding cached binary with an invalid digest\n' >&2
+    rm -f "$binary"
   fi
 
-  cache_path="$(mktemp -d)"
-  temporary_paths+=("$cache_path")
-  binary="${cache_path}/${binary_name}"
-  download_binary "$binary"
+  printf 'Downloading gh-pr-todo %s (%s)...\n' "$RESOLVED_VERSION" "$RESOLVED_PLATFORM" >&2
+  curl --proto '=https' --tlsv1.2 --silent --show-error --location --fail \
+    --output "$work/download" "$url" || fail "failed to download ${url}"
+  verify_binary "$work/download" || fail "downloaded binary failed integrity verification"
+  chmod +x "$work/download"
+  mv "$work/download" "$binary"
 }
 
-append_target_args() {
-  if [[ -n "${INPUT_REPOSITORY:-}" ]]; then
-    args+=(--repo "$INPUT_REPOSITORY")
-  fi
-  if [[ -n "${INPUT_GROUP_BY:-}" ]]; then
-    args+=(--group-by "$INPUT_GROUP_BY")
-  fi
+add_value_flag() {
+  [[ -z "$2" ]] || args+=("$1" "$2")
 }
 
-append_filter_args() {
-  if [[ -n "${INPUT_SEVERITY:-}" ]]; then
-    args+=(--severity "$INPUT_SEVERITY")
-  fi
-  if [[ -n "${INPUT_IGNORE:-}" ]]; then
-    args+=(--ignore "$INPUT_IGNORE")
-  fi
+add_bool_flag() {
+  ! is_true "$2" || args+=("$1")
 }
 
 append_extra_args() {
-  local extra_args_string="${INPUT_EXTRA_ARGS:-}"
-  local -a extra_args=()
-
-  if [[ -n "$extra_args_string" ]]; then
-    read -r -a extra_args <<<"$extra_args_string"
-    args+=("${extra_args[@]}")
-  fi
+  local extra_args=()
+  [[ -n "${INPUT_EXTRA_ARGS:-}" ]] || return 0
+  read -r -a extra_args <<<"$INPUT_EXTRA_ARGS"
+  args+=("${extra_args[@]}")
 }
 
+# Set args to the CLI argv: "scan" is the user's scan; "count" is the
+# count-only scan that releases without --json-file need for todo-count.
 build_args() {
   args=("$INPUT_PR_NUMBER")
-  append_target_args
-
-  if is_true "${INPUT_NAME_ONLY:-false}"; then
-    args+=(--name-only)
+  add_value_flag --repo "${INPUT_REPOSITORY:-}"
+  add_value_flag --group-by "${INPUT_GROUP_BY:-}"
+  if [[ "$1" == scan ]]; then
+    add_bool_flag --name-only "${INPUT_NAME_ONLY:-}"
+    add_bool_flag --count "${INPUT_COUNT:-}"
   fi
-  if is_true "${INPUT_COUNT:-false}"; then
-    args+=(--count)
+  add_value_flag --severity "${INPUT_SEVERITY:-}"
+  add_value_flag --ignore "${INPUT_IGNORE:-}"
+  if [[ "$1" == scan ]]; then
+    add_bool_flag --no-ci-fail "${INPUT_NO_CI_FAIL:-}"
+  else
+    args+=(--count --no-ci-fail)
   fi
-
-  append_filter_args
-
-  if is_true "${INPUT_NO_CI_FAIL:-false}"; then
-    args+=(--no-ci-fail)
-  fi
-
   append_extra_args
 }
 
-build_count_args() {
-  args=("$INPUT_PR_NUMBER")
-  append_target_args
-  append_filter_args
-  args+=(--count --no-ci-fail)
-  append_extra_args
+# gh-pr-todo v1.3.0 added --json-file.
+writes_json_file() {
+  [[ "$RESOLVED_VERSION" =~ $STABLE_TAG_PATTERN ]] || return 1
+  ((BASH_REMATCH[1] > 1 || (BASH_REMATCH[1] == 1 && BASH_REMATCH[2] >= 3)))
 }
 
-shorthand_repo_consumes_value() {
-  local token="$1"
-  local shorthand i ch
-
-  [[ "$token" == -[!-]* ]] || return 1
-  shorthand="${token#-}"
-  for ((i = 0; i < ${#shorthand}; i++)); do
-    ch="${shorthand:i:1}"
-    case "$ch" in
-      c | h) ;;
-      R)
-        if ((i == ${#shorthand} - 1)); then
-          return 0
-        fi
-        return 1
-        ;;
-      *) return 1 ;;
-    esac
-  done
-
-  return 1
-}
-
-flag_consumes_next_value() {
+# CLI flags whose value is the next argument (gh-pr-todo's pflag set),
+# including -R at the end of a shorthand cluster such as -cR.
+takes_value() {
   case "$1" in
     --repo | --group-by | --severity | --ignore | --ignore-path) return 0 ;;
   esac
-
-  shorthand_repo_consumes_value "$1"
+  [[ "$1" =~ ^-[ch]*R$ ]]
 }
 
-has_json_file_arg() {
-  local skip_flag_value=false
-  local arg
+# Print the index in args where --json-file must go: before a -- terminator,
+# before a trailing flag still missing its value (so the CLI reports that
+# flag), or at the end. Fails when the user passed --json-file themselves.
+sidecar_index() {
+  local i=0 arg pending=false
 
   for arg in "${args[@]}"; do
-    if [[ "$skip_flag_value" == true ]]; then
-      skip_flag_value=false
-      continue
-    fi
-    if [[ "$arg" == -- ]]; then
+    if [[ "$pending" == true ]]; then
+      pending=false
+    elif [[ "$arg" == -- ]]; then
       break
+    elif [[ "$arg" == --json-file || "$arg" == --json-file=* ]]; then
+      return 1
+    elif takes_value "$arg"; then
+      pending=true
     fi
-    if flag_consumes_next_value "$arg"; then
-      skip_flag_value=true
-      continue
-    fi
-    case "$arg" in
-      --json-file | --json-file=*) return 0 ;;
-    esac
+    i=$((i + 1))
   done
-
-  return 1
-}
-
-insert_json_file_args() {
-  local json_file="$1"
-  local -a args_with_json_file=()
-  local -a final_args=()
-  local inserted=false
-  local skip_flag_value=false
-  local arg i
-
-  for arg in "${args[@]}"; do
-    if [[ "$skip_flag_value" == true ]]; then
-      skip_flag_value=false
-      args_with_json_file+=("$arg")
-      continue
-    fi
-    if [[ "$inserted" == false && "$arg" == -- ]]; then
-      args_with_json_file+=(--json-file "$json_file")
-      inserted=true
-    elif [[ "$inserted" == false ]] && flag_consumes_next_value "$arg"; then
-      skip_flag_value=true
-    fi
-    args_with_json_file+=("$arg")
-  done
-
-  if [[ "$inserted" == false ]]; then
-    if [[ "$skip_flag_value" == true ]]; then
-      for ((i = 0; i < ${#args_with_json_file[@]}; i++)); do
-        if ((i == ${#args_with_json_file[@]} - 1)); then
-          final_args+=(--json-file "$json_file")
-        fi
-        final_args+=("${args_with_json_file[i]}")
-      done
-      args_with_json_file=("${final_args[@]}")
-    else
-      args_with_json_file+=(--json-file "$json_file")
-    fi
+  if [[ "$pending" == true ]]; then
+    i=$((i - 1))
   fi
-  args=("${args_with_json_file[@]}")
+  printf '%s\n' "$i"
 }
 
-extract_count() {
-  local output_file="$1"
-
-  awk '
-    /^[[:space:]]*[0-9]+[[:space:]]*$/ { count = $1 }
-    END {
-      if (count != "") {
-        print count
-      }
-    }
-  ' "$output_file"
+# The last line of $1 that is only a number, as printed by --count.
+output_count() {
+  awk '/^[[:space:]]*[0-9]+[[:space:]]*$/ { count = $1 } END { if (count != "") print count }' "$1"
 }
 
-extract_json_count() {
-  local json_file="$1"
-
-  [[ -f "$json_file" ]] || return 0
-  awk '
-    $1 == "\"count\":" && $2 ~ /^[0-9]+,$/ {
-      value = $2
-      sub(/,$/, "", value)
-      print value
-      exit
-    }
-  ' <"$json_file" 2>/dev/null || true
+# The "count" field of the CLI's indented JSON report.
+json_count() {
+  [[ -f "$1" ]] || return 0
+  awk '$1 == "\"count\":" && $2 ~ /^[0-9]+,$/ { sub(/,$/, "", $2); print $2; exit }' "$1" 2>/dev/null || true
 }
 
-write_outputs() {
-  local todo_count="$1"
-  local exit_code="$2"
+[[ -n "${INPUT_PR_NUMBER:-}" ]] || fail "PR number, URL, or branch is required"
 
-  {
-    printf 'todo-count=%s\n' "$todo_count"
-    printf 'exit-code=%s\n' "$exit_code"
-  } >>"$GITHUB_OUTPUT"
-}
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+install_binary
 
-if [[ -z "${GITHUB_OUTPUT:-}" ]]; then
-  fail "GITHUB_OUTPUT is not set"
-fi
-if [[ -z "${INPUT_PR_NUMBER:-}" ]]; then
-  fail "PR number, URL, or branch is required"
-fi
-if [[ -z "${RESOLVED_VERSION:-}" || -z "${RESOLVED_PLATFORM:-}" || -z "${RESOLVED_ASSET:-}" ]]; then
-  fail "release metadata is incomplete; run scripts/resolve.sh first"
-fi
-if [[ ! "${EXPECTED_DIGEST:-}" =~ ^sha256:[0-9a-fA-F]{64}$ ]]; then
-  fail "EXPECTED_DIGEST must be a SHA-256 digest"
-fi
-
-prepare_binary
-
-output_file="$(mktemp)"
-count_output_file="$(mktemp)"
-temporary_paths+=("$output_file" "$count_output_file")
-
-build_args
-use_json_file=false
-json_output_file=""
-if supports_json_file_output "$RESOLVED_VERSION" && ! has_json_file_arg; then
-  use_json_file=true
-  json_output_file="$(mktemp)"
-  temporary_paths+=("$json_output_file")
-  insert_json_file_args "$json_output_file"
+build_args scan
+report=""
+if writes_json_file && index="$(sidecar_index)"; then
+  report="$work/report.json"
+  args=("${args[@]:0:index}" --json-file "$report" "${args[@]:index}")
 fi
 
 set +e
-"$binary" "${args[@]}" 2>&1 | tee "$output_file"
-exit_code="${PIPESTATUS[0]}"
+"$binary" "${args[@]}" 2>&1 | tee "$work/output"
+status="${PIPESTATUS[0]}"
 set -e
 
-if [[ "$use_json_file" == true ]]; then
-  todo_count="$(extract_json_count "$json_output_file")"
+if [[ -n "$report" ]]; then
+  todo_count="$(json_count "$report")"
 else
-  todo_count="$(extract_count "$output_file")"
+  todo_count="$(output_count "$work/output")"
   if [[ -z "$todo_count" ]]; then
-    build_count_args
-    set +e
-    "$binary" "${args[@]}" >"$count_output_file" 2>&1
-    count_exit_code="$?"
-    set -e
-
-    if [[ "$count_exit_code" -eq 0 ]]; then
-      todo_count="$(extract_count "$count_output_file")"
+    build_args count
+    if "$binary" "${args[@]}" >"$work/count" 2>&1; then
+      todo_count="$(output_count "$work/count")"
     fi
   fi
 fi
 
-write_outputs "$todo_count" "$exit_code"
-exit "$exit_code"
+{
+  printf 'todo-count=%s\n' "$todo_count"
+  printf 'exit-code=%s\n' "$status"
+} >>"$GITHUB_OUTPUT"
+exit "$status"

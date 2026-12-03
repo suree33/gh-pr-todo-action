@@ -1,0 +1,25 @@
+# shellcheck shell=bash disable=SC2034 # the scripts that source this use the constants
+# Shared by resolve.sh and run.sh. Sourced, not executed.
+#
+# Both scripts must run on macOS's bash 3.2: no mapfile and no negative array
+# subscripts.
+
+REPO="Suree33/gh-pr-todo"
+
+# Release tags: vMAJOR.MINOR.PATCH with an optional suffix. Numbers are
+# canonical (no leading zeros), so v01 or v1.03 fail before any API call.
+NUMBER='(0|[1-9][0-9]*)'
+TAG_PATTERN="^v${NUMBER}\\.${NUMBER}\\.${NUMBER}([.-][0-9A-Za-z.-]+)?\$"
+STABLE_TAG_PATTERN="^v${NUMBER}\\.${NUMBER}\\.${NUMBER}\$"
+
+fail() {
+  printf 'Error: %s\n' "$*" >&2
+  exit 1
+}
+
+is_true() {
+  case "$1" in
+    true | TRUE | True | 1 | yes | YES | Yes | y | Y | on | ON | On) return 0 ;;
+    *) return 1 ;;
+  esac
+}
