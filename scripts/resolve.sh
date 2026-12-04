@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Resolve the `version` input to one gh-pr-todo release asset for this runner.
-# Outputs: version, platform, asset, and digest.
+# Outputs: version, platform, asset, digest, and cache-path (empty when the
+# `cache` input is off).
 set -Eeuo pipefail
 # shellcheck source=scripts/lib.sh
 source "${BASH_SOURCE[0]%/*}/lib.sh"
 
+STABLE_TAG_PATTERN="^v${VERSION_PART}\\.${VERSION_PART}\\.${VERSION_PART}\$"
 MAJOR_PATTERN="^v${VERSION_PART}\$"
 MINOR_PATTERN="^v${VERSION_PART}\\.${VERSION_PART}\$"
 
@@ -82,11 +84,17 @@ IFS=$'\t' read -r version digest <<<"$release"
 [[ "$digest" =~ ^sha256:[0-9a-fA-F]{64}$ ]] ||
   fail "release asset ${asset} does not provide a valid SHA-256 digest"
 
+cache_path=""
+if is_true "${INPUT_CACHE:-true}"; then
+  cache_path="${RUNNER_TEMP}/gh-pr-todo/${version}/${platform}"
+fi
+
 {
   printf 'version=%s\n' "$version"
   printf 'platform=%s\n' "$platform"
   printf 'asset=%s\n' "$asset"
   printf 'digest=%s\n' "$(printf '%s' "$digest" | tr '[:upper:]' '[:lower:]')"
+  printf 'cache-path=%s\n' "$cache_path"
 } >>"$GITHUB_OUTPUT"
 
 printf 'Resolved gh-pr-todo %s (%s)\n' "$version" "$platform" >&2

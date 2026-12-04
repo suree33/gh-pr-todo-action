@@ -152,7 +152,7 @@ With `gh-pr-todo` v2.0.0 or newer, pass `extra-args: --use-head-config` to let t
 
 ## How todo-count is computed
 
-On `gh-pr-todo` v1.3.0 and newer, the action adds `--json-file` to its one scan, so the same run prints the output mode you chose and writes a report that `todo-count` is read from. Older releases have no `--json-file`: the action takes the last output line that is only a number, and if there is none, runs a second, count-only scan. If `extra-args` already passes `--json-file`, that report is yours: the action does not touch it and counts the way it does on older releases.
+On `gh-pr-todo` v1.3.0 and newer, the action adds `--json-file` to its one scan, so the same run prints the output mode you chose and writes a report that `todo-count` is read from. Older releases have no `--json-file`: with `count: true` and `name-only: false`, the scan's own output is the count; otherwise the action runs a second, count-only scan. Either way, the output counts only if it is a single whole number. If `extra-args` already passes `--json-file`, that report is yours: the action reads `todo-count` from it when the scan creates it, and otherwise counts the way it does on older releases.
 
 ## Integrity and Platform Support
 

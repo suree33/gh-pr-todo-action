@@ -34,6 +34,21 @@ resolves() {
     "$(jq -r '.[] | select(.tag_name == "v2.0.0") | .assets[0].digest' "$FAKE_FIXTURES/releases-page-1.json")"
 }
 
+@test "caches by resolved version and platform unless cache is off" {
+  local value
+  for value in true yes on 1 ""; do
+    : >"$GITHUB_OUTPUT"
+    INPUT_CACHE="$value" resolve v2
+    assert_equal "cache: '$value' -> $status $(step_output cache-path)" \
+      "cache: '$value' -> 0 $RUNNER_TEMP/gh-pr-todo/v2.1.0/linux-amd64"
+  done
+  for value in false no off 0; do
+    : >"$GITHUB_OUTPUT"
+    INPUT_CACHE="$value" resolve v2
+    assert_equal "cache: '$value' -> $status $(step_output cache-path)" "cache: '$value' -> 0 "
+  done
+}
+
 @test "lowercases the release digest" {
   resolve v1.1.7
   assert_success
@@ -75,7 +90,7 @@ HOSTS
 
 @test "rejects malformed versions before calling the API" {
   local version
-  for version in 1.3.0 v1.3.0- v1.x main LATEST " v1" v01 v1.03 v01.2.3 v2.0.0-; do
+  for version in 1.3.0 v1.3.0- v1.x main LATEST " v1" v01 v1.03 v01.2.3 v2.0.0- v1.2.3.4; do
     resolve "$version"
     assert_equal "'$version': status $status, $(grep -c "version must be 'latest', an exact tag such as v2.0.0, a major range such as v2, or a minor range such as v2.0" <<<"$output") usage error" \
       "'$version': status 1, 1 usage error"

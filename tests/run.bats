@@ -64,6 +64,19 @@ passes() {
   assert_regex "$(cli_call)" ' --ignore-path vendor/\\\*\\\* \\"two words\\" --json-file '
 }
 
+@test "extra-args may span several lines" {
+  INPUT_EXTRA_ARGS=$'--ignore-path vendor/**\n--use-head-config' run_action
+  assert_success
+  assert_regex "$(cli_call)" ' --use-head-config '
+}
+
+@test "whitespace-only extra-args add no arguments" {
+  INPUT_EXTRA_ARGS=$' \n ' run_action
+  assert_success
+  assert_regex "$(cli_call)" '^gh-pr-todo 42 --repo owner/repo --json-file [^ ]+$'
+  assert_equal "$(step_output exit-code)" 0
+}
+
 @test "fails without a PR number" {
   INPUT_PR_NUMBER="" run_action
   assert_failure
@@ -102,6 +115,12 @@ passes() {
   INPUT_NO_CI_FAIL=true FAKE_CI_FAIL=1 run_action
   assert_success
   assert_equal "$(step_output exit-code)" 0
+}
+
+@test "todo-count is read by key, whatever the JSON layout or finding text" {
+  FAKE_JSON_COMPACT=1 FAKE_TODOS=6 run_action
+  assert_success
+  assert_equal "$(step_output todo-count)" 6
 }
 
 @test "the --json-file report goes before a -- terminator" {
@@ -146,10 +165,18 @@ passes() {
   for form in "--json-file $BATS_TEST_TMPDIR/report.json" "--json-file=$BATS_TEST_TMPDIR/report.json"; do
     rm -f "$BATS_TEST_TMPDIR/report.json"
     : >"$GITHUB_OUTPUT"
+    : >"$FAKE_LOG"
     FAKE_TODOS=4 INPUT_EXTRA_ARGS="$form" run_action
-    assert_equal "$form: status $status, report $([[ -s "$BATS_TEST_TMPDIR/report.json" ]] && echo written), todo-count $(step_output todo-count)" \
-      "$form: status 0, report written, todo-count 4"
+    assert_equal "$form: status $status, report $([[ -s "$BATS_TEST_TMPDIR/report.json" ]] && echo written), todo-count $(step_output todo-count), scans $(call_count gh-pr-todo)" \
+      "$form: status 0, report written, todo-count 4, scans 1"
   done
+}
+
+@test "a user --json-file that already exists is not counted when the scan fails" {
+  printf '{\n  "count": 99,\n  "todos": []\n}\n' >"$BATS_TEST_TMPDIR/report.json"
+  FAKE_EXIT=2 INPUT_EXTRA_ARGS="--json-file $BATS_TEST_TMPDIR/report.json" run_action
+  assert_failure 2
+  assert_equal "$(step_output todo-count)" ""
 }
 
 @test "a report that cannot be written fails the step with no count" {
@@ -182,14 +209,54 @@ passes() {
   assert_equal "$(step_output exit-code)" 0
 }
 
+@test "on releases before v1.3, numeric file names are not taken for the count" {
+  RESOLVED_VERSION=v1.2.0 INPUT_NAME_ONLY=true FAKE_FILES='src/a.go 2024' FAKE_TODOS=2 run_action
+  assert_success
+  assert_equal "$(step_output todo-count)" 2
+  assert_equal "$(call_count gh-pr-todo)" 2
+}
+
+@test "on releases before v1.3, name-only output is not taken for the count even with count on" {
+  RESOLVED_VERSION=v1.2.0 INPUT_COUNT=true INPUT_NAME_ONLY=true FAKE_FILES=2024 FAKE_TODOS=2 run_action
+  assert_success
+  assert_equal "$(step_output todo-count)" 2
+  assert_equal "$(call_count gh-pr-todo)" 2
+}
+
+@test "on releases before v1.3, count output that is more than a number is not the count" {
+  RESOLVED_VERSION=v1.2.0 INPUT_COUNT=true FAKE_COUNT_OUTPUT='4 TODOs' run_action
+  assert_success
+  assert_equal "$(step_output todo-count)" ""
+  assert_equal "$(call_count gh-pr-todo)" 2
+}
+
+@test "on releases before v1.3, count takes todo-count from the scan itself" {
+  RESOLVED_VERSION=v1.2.0 INPUT_COUNT=true FAKE_CI_FAIL=1 FAKE_TODOS=4 run_action
+  assert_failure 1
+  assert_line 4
+  assert_equal "$(step_output todo-count)" 4
+  assert_equal "$(call_count gh-pr-todo)" 1
+}
+
 @test "a scan that errors out fails the step with no count" {
-  local version
-  for version in v2.0.0 v1.2.0; do
-    : >"$GITHUB_OUTPUT"
+  local version scans
+  # Only releases without --json-file try a count-only scan afterwards.
+  while read -r version scans; do
+    : >"$GITHUB_OUTPUT" && : >"$FAKE_LOG"
     RESOLVED_VERSION="$version" FAKE_EXIT=2 run_action
-    assert_equal "$version: status $status, exit-code $(step_output exit-code), todo-count $(step_output todo-count)" \
-      "$version: status 2, exit-code 2, todo-count "
-  done
+    assert_equal "$version: status $status, exit-code $(step_output exit-code), todo-count $(step_output todo-count), scans $(call_count gh-pr-todo)" \
+      "$version: status 2, exit-code 2, todo-count , scans $scans"
+  done <<'RELEASES'
+v2.0.0 1
+v1.2.0 2
+RELEASES
+}
+
+@test "prerelease tags at or above v1.3 use a single scan" {
+  RESOLVED_VERSION=v2.1.0-rc.1 FAKE_TODOS=4 run_action
+  assert_success
+  assert_equal "$(step_output todo-count)" 4
+  assert_equal "$(call_count gh-pr-todo)" 1
 }
 
 # --- binary download, verification and cache ----------------------------------
@@ -242,12 +309,11 @@ passes() {
   assert_output --partial "Error: failed to download https://github.com/Suree33/gh-pr-todo/releases/download/v2.0.0/linux-amd64"
 }
 
-@test "with cache off the binary is used once and removed" {
-  INPUT_CACHE=false run_action
+@test "without a cache path the binary is used once and removed" {
+  CACHE_PATH="" run_action
   assert_success
   assert_equal "$(call_count gh-pr-todo)" 1
-  assert [ ! -e "$CACHE_PATH" ]
-  assert_equal "$(find "$TMPDIR" -mindepth 1)" ""
+  assert_equal "$(find "$RUNNER_TEMP" -mindepth 1)" ""
 }
 
 @test "Windows releases install gh-pr-todo.exe" {

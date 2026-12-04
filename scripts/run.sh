@@ -3,7 +3,7 @@
 # write the todo-count and exit-code outputs. Exits with the CLI's exit code.
 #
 # The binary is verified against EXPECTED_DIGEST before every use, whether it
-# was downloaded or restored from the cache at CACHE_PATH.
+# was downloaded or restored from the cache at CACHE_PATH (empty: no cache).
 set -Eeuo pipefail
 # shellcheck source=scripts/lib.sh
 source "${BASH_SOURCE[0]%/*}/lib.sh"
@@ -34,11 +34,10 @@ verify_binary() {
 
 # Set binary to a verified gh-pr-todo, reusing the cached one when it matches.
 install_binary() {
-  local dir="$work" name=gh-pr-todo
+  local dir="${CACHE_PATH:-$work}" name=gh-pr-todo
   local url="https://github.com/${REPO}/releases/download/${RESOLVED_VERSION}/${RESOLVED_ASSET}"
 
   [[ "$RESOLVED_PLATFORM" != windows-* ]] || name=gh-pr-todo.exe
-  ! is_true "${INPUT_CACHE:-true}" || dir="$CACHE_PATH"
   binary="${dir}/${name}"
   mkdir -p "$dir"
 
@@ -70,9 +69,8 @@ add_bool_flag() {
 
 append_extra_args() {
   local extra_args=()
-  [[ -n "${INPUT_EXTRA_ARGS:-}" ]] || return 0
-  read -r -a extra_args <<<"$INPUT_EXTRA_ARGS"
-  args+=("${extra_args[@]}")
+  read -r -d '' -a extra_args <<<"${INPUT_EXTRA_ARGS:-}" || true
+  args+=(${extra_args[@]+"${extra_args[@]}"})
 }
 
 # Set args to the CLI argv: "scan" is the user's scan; "count" is the
@@ -97,7 +95,7 @@ build_args() {
 
 # gh-pr-todo v1.3.0 added --json-file.
 supports_json_file() {
-  [[ "$RESOLVED_VERSION" =~ $STABLE_TAG_PATTERN ]] || return 1
+  [[ "$RESOLVED_VERSION" =~ $TAG_PATTERN ]] || return 1
   ((BASH_REMATCH[1] > 1 || (BASH_REMATCH[1] == 1 && BASH_REMATCH[2] >= 3)))
 }
 
@@ -110,73 +108,97 @@ takes_value() {
   [[ "$1" =~ ^-[ch]*R$ ]]
 }
 
-# Print the index in args where our --json-file report flag must go: before a
-# -- terminator, before a trailing flag still missing its value (so the CLI
-# reports that flag), or at the end. Fails when the user passed --json-file.
-report_flag_index() {
-  local i=0 arg pending=false
+# Walk args the way the CLI's flag parser does, up to a -- terminator, and set:
+#   report_index    where our --json-file report flag must go: before the --,
+#                   before a trailing flag still missing its value (so the CLI
+#                   reports that flag), or at the end
+#   user_json_file  true if the user passed --json-file, with user_report its
+#                   path
+read_args() {
+  local arg pending=""
+  report_index=0 user_json_file=false user_report=""
 
   for arg in "${args[@]}"; do
-    if [[ "$pending" == true ]]; then
-      pending=false
+    if [[ -n "$pending" ]]; then
+      [[ "$pending" != --json-file ]] || user_report="$arg"
+      pending=""
     elif [[ "$arg" == -- ]]; then
       break
-    elif [[ "$arg" == --json-file || "$arg" == --json-file=* ]]; then
-      return 1
+    elif [[ "$arg" == --json-file=* ]]; then
+      user_json_file=true user_report="${arg#*=}"
+    elif [[ "$arg" == --json-file ]]; then
+      user_json_file=true pending="$arg"
     elif takes_value "$arg"; then
-      pending=true
+      pending="$arg"
     fi
-    i=$((i + 1))
+    report_index=$((report_index + 1))
   done
-  if [[ "$pending" == true ]]; then
-    i=$((i - 1))
-  fi
-  printf '%s\n' "$i"
+  [[ -z "$pending" ]] || report_index=$((report_index - 1))
 }
 
-# The last line of $1 that is only a number, as printed by --count.
-output_count() {
-  awk '/^[[:space:]]*[0-9]+[[:space:]]*$/ { count = $1 } END { if (count != "") print count }' "$1"
-}
-
-# The "count" field of the CLI's indented JSON report.
+# The "count" key of the CLI's JSON report, in any layout. Quotes inside a
+# JSON string are escaped (\"), so finding text never matches "count":.
 json_count() {
-  [[ -f "$1" ]] || return 0
-  awk '$1 == "\"count\":" && $2 ~ /^[0-9]+,$/ { sub(/,$/, "", $2); print $2; exit }' "$1" 2>/dev/null || true
+  local json re='"count"[[:space:]]*:[[:space:]]*([0-9]+)'
+  json="$(cat "$1" 2>/dev/null)" || return 0
+  if [[ "$json" =~ $re ]]; then
+    printf '%s\n' "${BASH_REMATCH[1]}"
+  fi
 }
 
 [[ -n "${INPUT_PR_NUMBER:-}" ]] || fail "PR number, URL, or branch is required"
 
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+# Under RUNNER_TEMP, which the runner empties after the job, so an early exit
+# needs no trap to clean up.
+work="$(mktemp -d "${RUNNER_TEMP}/gh-pr-todo.XXXXXX")"
 install_binary
 
 build_args scan
-report=""
-if supports_json_file && index="$(report_flag_index)"; then
-  report="$work/report.json"
-  args=("${args[@]:0:index}" --json-file "$report" "${args[@]:index}")
+read_args
+report="" own_report=false
+if supports_json_file; then
+  if [[ "$user_json_file" == false ]]; then
+    report="$work/report.json" own_report=true
+    args=("${args[@]:0:report_index}" --json-file "$report" "${args[@]:report_index}")
+  elif [[ -n "$user_report" && ! -e "$user_report" ]]; then
+    # The user's report counts only if this scan creates it: a file that was
+    # already there is stale when the scan fails.
+    report="$user_report"
+  fi
 fi
 
-set +e
-"$binary" "${args[@]}" 2>&1 | tee "$work/output"
-status="${PIPESTATUS[0]}"
-set -e
+# With count on and name-only (which takes precedence) off, the scan's stdout
+# is the count itself.
+count_on_stdout=false
+if [[ "$own_report" == false ]] && is_true "${INPUT_COUNT:-}" && ! is_true "${INPUT_NAME_ONLY:-}"; then
+  count_on_stdout=true
+fi
 
+status=0
+if [[ "$count_on_stdout" == true ]]; then
+  "$binary" "${args[@]}" | tee "$work/stdout" || status="${PIPESTATUS[0]}"
+else
+  "$binary" "${args[@]}" || status=$?
+fi
+
+todo_count=""
 if [[ -n "$report" ]]; then
   todo_count="$(json_count "$report")"
-else
-  todo_count="$(output_count "$work/output")"
-  if [[ -z "$todo_count" ]]; then
-    build_args count
-    if "$binary" "${args[@]}" >"$work/count" 2>&1; then
-      todo_count="$(output_count "$work/count")"
-    fi
-  fi
+fi
+if [[ -z "$todo_count" && "$count_on_stdout" == true ]]; then
+  todo_count="$(<"$work/stdout")"
+  [[ "$todo_count" =~ ^[0-9]+$ ]] || todo_count=""
+fi
+# Without our own report, a count-only scan is the last resort.
+if [[ -z "$todo_count" && "$own_report" == false ]]; then
+  build_args count
+  todo_count="$("$binary" "${args[@]}" 2>/dev/null)" || todo_count=""
+  [[ "$todo_count" =~ ^[0-9]+$ ]] || todo_count=""
 fi
 
 {
   printf 'todo-count=%s\n' "$todo_count"
   printf 'exit-code=%s\n' "$status"
 } >>"$GITHUB_OUTPUT"
+rm -rf "$work"
 exit "$status"

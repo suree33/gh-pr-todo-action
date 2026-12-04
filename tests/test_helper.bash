@@ -16,11 +16,10 @@ common_setup() {
   export FAKE_RELEASE_ASSET="$FAKE_CLI"
   export GITHUB_OUTPUT="$BATS_TEST_TMPDIR/github-output"
   export RUNNER_TEMP="$BATS_TEST_TMPDIR/runner-temp"
-  export TMPDIR="$BATS_TEST_TMPDIR/tmp"
   export FAKE_UNAME_S=Linux FAKE_UNAME_M=x86_64
   : >"$FAKE_LOG"
   : >"$GITHUB_OUTPUT"
-  mkdir -p "$RUNNER_TEMP" "$TMPDIR"
+  mkdir -p "$RUNNER_TEMP"
 }
 
 sha256() {

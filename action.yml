@@ -77,13 +77,14 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.github-token || github.token }}
         INPUT_VERSION: ${{ inputs.version }}
+        INPUT_CACHE: ${{ inputs.cache }}
       run: bash "${GITHUB_ACTION_PATH}/scripts/resolve.sh"
 
     - name: Cache gh-pr-todo binary
-      if: inputs.cache == 'true'
+      if: steps.resolve.outputs.cache-path != ''
       uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
       with:
-        path: ${{ runner.temp }}/gh-pr-todo/${{ steps.resolve.outputs.version }}/${{ steps.resolve.outputs.platform }}
+        path: ${{ steps.resolve.outputs.cache-path }}
         key: gh-pr-todo-${{ steps.resolve.outputs.version }}-${{ steps.resolve.outputs.platform }}
 
     - name: Run gh-pr-todo
@@ -93,7 +94,6 @@ runs:
         GH_TOKEN: ${{ inputs.github-token || github.token }}
         GITHUB_TOKEN: ${{ inputs.github-token || github.token }}
         INPUT_PR_NUMBER: ${{ inputs.pr-number || github.event.pull_request.number }}
-        INPUT_CACHE: ${{ inputs.cache }}
         INPUT_REPOSITORY: ${{ inputs.repository || github.repository }}
         INPUT_GROUP_BY: ${{ inputs.group-by }}
         INPUT_NAME_ONLY: ${{ inputs.name-only }}
@@ -106,5 +106,5 @@ runs:
         RESOLVED_PLATFORM: ${{ steps.resolve.outputs.platform }}
         RESOLVED_ASSET: ${{ steps.resolve.outputs.asset }}
         EXPECTED_DIGEST: ${{ steps.resolve.outputs.digest }}
-        CACHE_PATH: ${{ runner.temp }}/gh-pr-todo/${{ steps.resolve.outputs.version }}/${{ steps.resolve.outputs.platform }}
+        CACHE_PATH: ${{ steps.resolve.outputs.cache-path }}
       run: bash "${GITHUB_ACTION_PATH}/scripts/run.sh"
