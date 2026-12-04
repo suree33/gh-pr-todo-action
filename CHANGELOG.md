@@ -1,5 +1,31 @@
 # Changelog
 
+## [1.2.1](https://github.com/suree33/gh-pr-todo-action/compare/v1.2.0...v1.2.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* count prerelease CLI releases from a single scan ([fc4c03f](https://github.com/suree33/gh-pr-todo-action/commit/fc4c03fff75ba577f7534a9c74dac9af7c7efe68))
+* count TODOs without trusting numeric output lines ([fc4c03f](https://github.com/suree33/gh-pr-todo-action/commit/fc4c03fff75ba577f7534a9c74dac9af7c7efe68))
+* **deps:** bump actions/cache from 5.1.0 to 6.1.0 ([#21](https://github.com/suree33/gh-pr-todo-action/issues/21)) ([d6ea4f2](https://github.com/suree33/gh-pr-todo-action/commit/d6ea4f21f0bfbe476bfe5a80e78bee529a9d71d7))
+* **deps:** pin actions/cache to a commit SHA ([#13](https://github.com/suree33/gh-pr-todo-action/issues/13)) ([8dc96a4](https://github.com/suree33/gh-pr-todo-action/commit/8dc96a40f9d5e6b2728aefc362d03fcb1c697d4b))
+* honor truthy cache values such as yes ([fc4c03f](https://github.com/suree33/gh-pr-todo-action/commit/fc4c03fff75ba577f7534a9c74dac9af7c7efe68))
+* keep every line of a multi-line extra-args ([fc4c03f](https://github.com/suree33/gh-pr-todo-action/commit/fc4c03fff75ba577f7534a9c74dac9af7c7efe68))
+* read todo-count from compact or reordered JSON ([fc4c03f](https://github.com/suree33/gh-pr-todo-action/commit/fc4c03fff75ba577f7534a9c74dac9af7c7efe68))
+* reject exact versions that are not SemVer tags ([fc4c03f](https://github.com/suree33/gh-pr-todo-action/commit/fc4c03fff75ba577f7534a9c74dac9af7c7efe68))
+* run correctly on macOS bash 3.2 when extra-args is blank ([fc4c03f](https://github.com/suree33/gh-pr-todo-action/commit/fc4c03fff75ba577f7534a9c74dac9af7c7efe68))
+
+
+### Refactoring
+
+* rebuild tests, CI and release workflows ([#14](https://github.com/suree33/gh-pr-todo-action/issues/14)) ([57e004b](https://github.com/suree33/gh-pr-todo-action/commit/57e004bc1025ff53cde64bca015b8357ad2ef9ae))
+
+
+### Miscellaneous Chores
+
+* **deps:** bump taiki-e/install-action from 2.90.10 to 2.90.11 in the workflows group across 1 directory ([#18](https://github.com/suree33/gh-pr-todo-action/issues/18)) ([3fad321](https://github.com/suree33/gh-pr-todo-action/commit/3fad321732c2dd3ce90ef9df73c6ffd064261bed))
+* keep the bash 3.2 test image on bash 3.2 ([#20](https://github.com/suree33/gh-pr-todo-action/issues/20)) ([bd6c17c](https://github.com/suree33/gh-pr-todo-action/commit/bd6c17c8661412ed4eaa6d8c8cf2218abfd9c473))
+
 ## [1.2.0](https://github.com/suree33/gh-pr-todo-action/compare/v1.1.0...v1.2.0) (2026-12-03)
 
 
