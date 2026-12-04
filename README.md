@@ -4,8 +4,6 @@
 
 Run [`gh-pr-todo`](https://github.com/Suree33/gh-pr-todo) against a pull request in GitHub Actions. The action downloads the release binary for the current runner, verifies its GitHub-provided SHA-256 digest, caches it by resolved version and platform, and exposes the TODO count and command exit code.
 
-When the resolved `gh-pr-todo` release is v1.3.0 or newer and `extra-args` does not already include `--json-file`, the action performs one scan in the requested output mode and passes `--json-file` so the same invocation also writes the structured TODO count. Older pinned releases remain supported through the previous compatibility path, which can require a second count-only scan. If `extra-args` supplies `--json-file`, the action leaves that report path under the CLI's ownership and uses the same compatibility path so report write failures keep the CLI's original output and exit behavior.
-
 ## Usage
 
 ```yaml
@@ -152,6 +150,10 @@ With `gh-pr-todo` v2.0.0 or newer, pass `extra-args: --use-head-config` to let t
 - **`exit-code`** — Exit code from the primary invocation.
 - **`version`** — Resolved `gh-pr-todo` release tag.
 
+## How todo-count is computed
+
+On `gh-pr-todo` v1.3.0 and newer, the action adds `--json-file` to its one scan, so the same run prints the output mode you chose and writes a report that `todo-count` is read from. Older releases have no `--json-file`: the action takes the last output line that is only a number, and if there is none, runs a second, count-only scan. If `extra-args` already passes `--json-file`, that report is yours: the action does not touch it and counts the way it does on older releases.
+
 ## Integrity and Platform Support
 
 Every downloaded or restored binary is checked against the SHA-256 digest returned by the GitHub Releases API. A cached binary with the wrong digest is discarded and downloaded again. Execution fails if the release has no valid digest or verification fails.
@@ -159,10 +161,48 @@ Every downloaded or restored binary is checked against the SHA-256 digest return
 Tested GitHub-hosted runners:
 
 - `ubuntu-latest`
+- `windows-latest`
+- `macos-latest`
 
 Matching release assets are also supported on self-hosted Linux (`amd64`, `arm64`, `arm`, `386`), macOS (`amd64`, `arm64`), and Windows (`amd64`, `arm64`, `386`) runners.
 
 The runner must provide Bash, GitHub CLI, curl, and either `sha256sum` or `shasum`. These are available on the tested GitHub-hosted runners.
+
+## Development
+
+The tests use [bats-core](https://github.com/bats-core/bats-core), vendored as git submodules under `tests/lib`. Fetch them once:
+
+```sh
+git submodule update --init
+```
+
+Run the suite:
+
+```sh
+tests/lib/bats-core/bin/bats tests
+```
+
+macOS runners ship Bash 3.2, so CI also runs the suite under it. To do the same locally:
+
+```sh
+docker build -t bats-bash-3.2 tests/bash-3.2
+docker run --rm -v "$PWD:/src:ro" bats-bash-3.2
+```
+
+The tests never touch the network. `tests/test_helper.bash` puts `tests/fakes` first on `PATH`: `gh` serves `tests/fixtures/releases-page-*.json` through the caller's own `--jq` filter, `curl` "downloads" `$FAKE_RELEASE_ASSET`, `uname` reports `$FAKE_UNAME_S` and `$FAKE_UNAME_M`, and `gh-pr-todo` logs its arguments to `$FAKE_LOG` and reports `$FAKE_TODOS` findings. Other `FAKE_*` variables make a fake fail or behave like a particular release; each fake's header comment lists the ones it reads.
+
+CI lints with these commands (shfmt reads its settings from `.editorconfig`; zizmor reads `GH_TOKEN` for its online audits):
+
+```sh
+shellcheck scripts/*.sh tests/*.bash tests/*.bats tests/fakes/*
+shfmt --diff .
+actionlint -ignore 'specifying action "\$/" in invalid format'
+zizmor .
+```
+
+Workflow actions are locked in `.github/workflows/actions.lock`; after changing a `uses:` line, run [`gh actions-lock`](https://github.com/github/gh-actions-lock) to update it.
+
+Dependabot opens `actions/cache` updates as their own PR, because that pin in `action.yml` ships to users. Before merging one, retitle it `fix(deps): ...` so release-please releases it, and run `gh actions-lock` if the PR did not update the `actions/cache` entry in the lockfile.
 
 ## License
 

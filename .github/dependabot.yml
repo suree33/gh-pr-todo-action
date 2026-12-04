@@ -1,0 +1,27 @@
+version: 2
+updates:
+  # Workflows and action.yml. The action.yml pin ships to users, so it gets
+  # its own PR, to be merged as fix(deps) so release-please releases it.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      workflows:
+        patterns: ["*"]
+        exclude-patterns: [actions/cache]
+
+  - package-ecosystem: docker
+    directory: /tests/bash-3.2
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
+      include: scope

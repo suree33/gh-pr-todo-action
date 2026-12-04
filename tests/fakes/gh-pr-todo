@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Stand-in for the gh-pr-todo release binary. It logs its argv, then reports
+# $FAKE_TODOS findings (default 3) in the output mode it was asked for, using
+# the CLI's precedence: --name-only, then --count, then --json, then text.
+# FAKE_CI_FAIL=1: the findings include error-level TODOs, so it exits 1 unless
+# given --no-ci-fail. FAKE_EXIT: fail before scanning (an API error, say).
+# FAKE_COUNT_OUTPUT: what --count prints instead of the number.
+{
+  printf 'gh-pr-todo'
+  printf ' %q' "$@"
+  printf '\n'
+} >>"$FAKE_LOG"
+
+todos="${FAKE_TODOS:-3}"
+mode=text json_file="" ci_fail="${FAKE_CI_FAIL:-}"
+while (($#)); do
+  case "$1" in
+    --) break ;;
+    --repo | -R | --group-by | --severity | --ignore | --ignore-path | --json-file | -cR)
+      if (($# < 2)); then
+        printf 'Error: flag needs an argument: %s\n' "$1"
+        exit 1
+      fi
+      [[ "$1" != --json-file ]] || json_file="$2"
+      shift
+      ;;
+    --json-file=*) json_file="${1#*=}" ;;
+    --name-only) mode=name-only ;;
+    --no-ci-fail) ci_fail="" ;;
+    --count | -c) [[ "$mode" == name-only ]] || mode=count ;;
+    --json) [[ "$mode" != text ]] || mode=json ;;
+  esac
+  shift
+done
+
+if [[ -n "${FAKE_EXIT:-}" ]]; then
+  printf 'Error: failed to fetch PR diff (HTTP 502)\n' >&2
+  exit "$FAKE_EXIT"
+fi
+
+json() {
+  local i
+  printf '{\n  "count": %d,\n  "todos": [' "$todos"
+  for ((i = 1; i <= todos; i++)); do
+    ((i == 1)) || printf ','
+    printf '\n    {"type": "TODO", "severity": "notice", "path": "src/file%d.go", "line": %d, "comment": "// TODO"}' "$i" "$i"
+  done
+  printf '\n  ]\n}\n'
+}
+
+case "$mode" in
+  name-only) printf 'src/file1.go\n' ;;
+  count) printf '%s\n' "${FAKE_COUNT_OUTPUT:-$todos}" ;;
+  json) json ;;
+  text) printf 'Found %d TODO-style comment(s)\n' "$todos" ;;
+esac
+
+if [[ -n "$json_file" ]]; then
+  json >"$json_file" || exit 1
+fi
+[[ -z "$ci_fail" ]] || exit 1
