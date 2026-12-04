@@ -25,3 +25,9 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    # The image exists to run bash 3.2, so only its digest may move.
+    ignore:
+      - dependency-name: bash
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
