@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.2](https://github.com/suree33/gh-pr-todo-action/compare/v1.2.1...v1.2.2) (2026-12-19)
+
+
+### Miscellaneous Chores
+
+* **deps:** bump taiki-e/install-action from 2.90.11 to 2.90.13 in the workflows group ([#22](https://github.com/suree33/gh-pr-todo-action/issues/22)) ([0ccd34b](https://github.com/suree33/gh-pr-todo-action/commit/0ccd34b1f722da5a142f016f6ef3310014ef3738))
+* **deps:** bump the workflows group with 2 updates ([#24](https://github.com/suree33/gh-pr-todo-action/issues/24)) ([ef7943d](https://github.com/suree33/gh-pr-todo-action/commit/ef7943d9441ebdc5a5de7ee95ed2395641ed87bd))
+
 ## [1.2.1](https://github.com/suree33/gh-pr-todo-action/compare/v1.2.0...v1.2.1) (2026-12-04)
 
 
