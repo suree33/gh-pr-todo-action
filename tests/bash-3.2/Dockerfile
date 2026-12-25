@@ -1,7 +1,7 @@
 # macOS runners ship bash 3.2. This image runs the bats suite under it:
 #   docker build -t bats-bash-3.2 tests/bash-3.2
 #   docker run --rm -v "$PWD:/src:ro" bats-bash-3.2
-FROM bash:3.2@sha256:2556c2da19c32c1614d318645c73a7bf64d38be21cf69e98e3ca51f053983719
+FROM bash:3.2@sha256:cf0cad9724a4ef6abc3a94e83bb3b7622770ed3063f4a4827339c0ab62d2b643
 # The image is Alpine 3.22; bump jq's pin with the image digest.
 RUN apk add --no-cache jq=1.8.2-r0
 WORKDIR /src
