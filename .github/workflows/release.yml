@@ -26,7 +26,7 @@ jobs:
       minor: ${{ steps.release-please.outputs.minor }}
     steps:
       - id: release-please
-        uses: googleapis/release-please-action@v5.0.2
+        uses: googleapis/release-please-action@v5.0.3
 
   # Callers pin @vMAJOR or @vMAJOR.MINOR, so both follow each release. They
   # are plain tags with no GitHub release, so they stay movable when immutable
